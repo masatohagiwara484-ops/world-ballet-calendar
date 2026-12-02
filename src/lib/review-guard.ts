@@ -27,7 +27,7 @@ export interface GuardableRow {
 }
 
 /** Why a row was withheld — surfaced in the CLI output and the Telegram receipt. */
-export type HiddenReason = 'cancelled' | 'implausible-date' | 'non-performance'
+export type HiddenReason = 'cancelled' | 'implausible-date' | 'non-performance' | 'ended'
 
 export interface Partition<T extends GuardableRow> {
   /** Rows safe to publish. */
@@ -67,7 +67,12 @@ function hasImplausibleDates(row: GuardableRow): boolean {
  * Order matters: `cancelled` wins, so a cancellation is never re-labelled as a
  * date problem in the receipt.
  */
-export function partitionForPublish<T extends GuardableRow>(rows: T[]): Partition<T> {
+export function partitionForPublish<T extends GuardableRow>(
+  rows: T[],
+  /** ISO day treated as "today" — injectable so the self-test is date-stable. */
+  opts: { today?: string } = {}
+): Partition<T> {
+  const today = opts.today ?? new Date().toISOString().slice(0, 10)
   const publishIds: string[] = []
   const hidden: { row: T; reason: HiddenReason }[] = []
 
@@ -78,6 +83,11 @@ export function partitionForPublish<T extends GuardableRow>(rows: T[]): Partitio
       hidden.push({ row, reason: 'implausible-date' })
     } else if (isNonPerformance(row.title)) {
       hidden.push({ row, reason: 'non-performance' })
+    } else if ((row.end_date ?? row.start_date) < today) {
+      // A run that has already finished. The queue keeps such rows when a crawl
+      // sat unreviewed for months; publishing them now would date-stamp a show
+      // nobody can see as "verified today". Hidden, not published.
+      hidden.push({ row, reason: 'ended' })
     } else {
       publishIds.push(row.id)
     }
@@ -95,6 +105,7 @@ export function describeHidden<T extends GuardableRow>(hidden: Partition<T>['hid
     cancelled: 'cancelled',
     'implausible-date': 'bad dates',
     'non-performance': 'not a performance',
+    ended: 'already ended',
   }
   return [...counts].map(([reason, n]) => `${n} ${label[reason]}`).join(', ')
 }

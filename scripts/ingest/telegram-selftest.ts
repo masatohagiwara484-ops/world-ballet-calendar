@@ -61,8 +61,12 @@ function testGuard(): void {
     { id: 'long-run', title: 'Nutcracker', start_date: '2026-01-01', end_date: '2027-06-01', change_kind: 'new' },
     { id: 'tour', title: 'Ballettführung', start_date: '2026-09-12', end_date: null, change_kind: 'new' },
     { id: 'sale', title: 'Costume Sale', start_date: '2026-09-12', end_date: null, change_kind: 'new' },
+    { id: 'ended', title: 'Manon', start_date: '2026-06-01', end_date: '2026-06-20', change_kind: 'date-changed' },
+    { id: 'class', title: 'Pre-Ballet Classes for Ages 2–8', start_date: '2026-09-12', end_date: null, change_kind: 'new' },
+    { id: 'rehearsal', title: 'Ballett extra: Öffentliche Probe', start_date: '2026-09-12', end_date: null, change_kind: 'new' },
   ]
-  const { publishIds, hideIds, hidden } = partitionForPublish(rows)
+  // Fixed "today" so the self-test does not start failing as the calendar moves.
+  const { publishIds, hideIds, hidden } = partitionForPublish(rows, { today: '2026-09-01' })
 
   check('a clean performance publishes', publishIds.includes('good'))
   check('only the clean row publishes', publishIds.length === 1)
@@ -71,13 +75,16 @@ function testGuard(): void {
   check('a 500-day "run" is caught as two merged engagements', hideIds.includes('long-run'))
   check('a guided tour is not a performance', hideIds.includes('tour'))
   check('a costume sale is not a performance', hideIds.includes('sale'))
+  check('a run that already ended is not published as verified', hideIds.includes('ended'))
+  check('a children\'s class is not a performance', hideIds.includes('class'))
+  check('a public rehearsal is not a performance', hideIds.includes('rehearsal'))
   check('every row is accounted for', publishIds.length + hideIds.length === rows.length)
   check('the receipt names the reasons', /cancelled/.test(describeHidden(hidden)))
 
   // "Aufführung" must NOT be mistaken for "Führung" (a guided tour).
   const german = partitionForPublish([
     { id: 'auf', title: 'Uraufführung: Schwanensee', start_date: '2026-09-12', end_date: null, change_kind: 'new' },
-  ])
+  ], { today: '2026-09-01' })
   check('a German premiere is not mistaken for a guided tour', german.publishIds.includes('auf'))
 }
 

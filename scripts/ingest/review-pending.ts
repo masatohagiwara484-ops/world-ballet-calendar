@@ -12,6 +12,14 @@
  *   npm run review:pending -- --slug metropolitan-opera --publish   # publish it
  *   npm run review:pending -- --publish            # publish ALL pending
  *   npm run review:pending -- --slug X --reject    # reject (discard) one company
+ *   npm run review:pending -- --fresh              # only rows the last 24h of crawling saw
+ *   npm run review:pending -- --fresh --publish    # publish just those
+ *   npm run review:pending -- --stale --reject     # clear rows no recent crawl confirmed
+ *
+ * --fresh / --stale split the queue by `last_seen_at` (every row a crawl finds
+ * is stamped). A row that sat in the queue for months while its house changed
+ * the page is "stale": publishing it would stamp an unconfirmed date as verified
+ * today. Run the crawl, publish --fresh, reject --stale.
  *
  * Publishing mirrors the webhook exactly: confirmed cancellations become
  * `rejected` (hidden), everything else becomes `published` with a fresh
@@ -45,11 +53,20 @@ function parseArgs(argv: string[]) {
     slug: argv.includes('--slug') ? argv[argv.indexOf('--slug') + 1] : null,
     publish: argv.includes('--publish'),
     reject: argv.includes('--reject'),
+    fresh: argv.includes('--fresh'),
+    stale: argv.includes('--stale'),
   }
 }
 
 async function main(): Promise<void> {
-  const { slug, publish, reject } = parseArgs(process.argv.slice(2))
+  const { slug, publish, reject, fresh, stale } = parseArgs(process.argv.slice(2))
+  if (fresh && stale) {
+    console.error('✗ --fresh and --stale are opposites; pass one.')
+    process.exit(1)
+  }
+  // "Recent" = the last 24 hours: a full crawl takes well under an hour, and the
+  // review normally follows the same day.
+  const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
   const client = getWriter()
   if (!client) {
@@ -68,6 +85,8 @@ async function main(): Promise<void> {
     .order('company_slug')
     .order('start_date')
   if (slug) query = query.eq('company_slug', slug)
+  if (fresh) query = query.gte('last_seen_at', recent)
+  if (stale) query = query.or(`last_seen_at.is.null,last_seen_at.lt.${recent}`)
 
   const { data, error } = await query
   if (error) {
@@ -77,7 +96,8 @@ async function main(): Promise<void> {
   const rows = (data ?? []) as PendingRow[]
 
   if (rows.length === 0) {
-    console.log(`No pending rows${slug ? ` for ${slug}` : ''}. Nothing to review.`)
+    const scope = [slug, fresh ? 'fresh' : stale ? 'stale' : ''].filter(Boolean).join(', ')
+    console.log(`No pending rows${scope ? ` (${scope})` : ''}. Nothing to review.`)
     return
   }
 
@@ -108,7 +128,8 @@ async function main(): Promise<void> {
   const summary = [...totals].map(([k, n]) => `${changeTag(k)} ${n}`).join('   ')
   const bar = '─'.repeat(72)
   console.log(`\n┌${bar}┐`)
-  console.log(`│ 📋 ${rows.length} pending row(s)${slug ? ` · ${slug}` : ''} across ${byCompany.size} house(s)`)
+  const scopeTag = fresh ? ' · seen in the last 24h' : stale ? ' · NOT seen in the last 24h' : ''
+  console.log(`│ 📋 ${rows.length} pending row(s)${slug ? ` · ${slug}` : ''}${scopeTag} across ${byCompany.size} house(s)`)
   console.log(`│ ${summary}`)
   console.log(`└${bar}┘`)
 
@@ -132,9 +153,11 @@ async function main(): Promise<void> {
   console.log('')
 
   if (!publish && !reject) {
+    const flags = [slug ? `--slug ${slug}` : '', fresh ? '--fresh' : stale ? '--stale' : ''].filter(Boolean).join(' ')
+    const pre = flags ? `${flags} ` : ''
     console.log('Review the list above. To act:')
-    console.log(`  npm run review:pending -- ${slug ? `--slug ${slug} ` : ''}--publish    # publish these`)
-    console.log(`  npm run review:pending -- ${slug ? `--slug ${slug} ` : ''}--reject     # discard these`)
+    console.log(`  npm run review:pending -- ${pre}--publish    # publish these`)
+    console.log(`  npm run review:pending -- ${pre}--reject     # discard these`)
     console.log(`  npm run review:telegram${slug ? ` -- --slug ${slug}` : ''}             # review from Telegram instead`)
     return
   }
@@ -160,13 +183,15 @@ async function main(): Promise<void> {
   // cancellations, implausible dates and non-performance rows are hidden.
   const { publishIds, hideIds, hidden } = partitionForPublish(rows)
 
-  for (const reason of ['implausible-date', 'non-performance'] as const) {
+  for (const reason of ['implausible-date', 'non-performance', 'ended'] as const) {
     const group = hidden.filter((h) => h.reason === reason)
     if (!group.length) continue
     const label =
       reason === 'implausible-date'
         ? 'row(s) with implausible dates (kept off the live site)'
-        : 'non-performance row(s) (sales/tours/classes)'
+        : reason === 'ended'
+          ? 'row(s) whose run has already ended'
+          : 'non-performance row(s) (sales/tours/classes)'
     console.log(`⚠️  Auto-rejecting ${group.length} ${label}:`)
     for (const { row: r } of group.slice(0, 10)) {
       console.log(`      - ${r.company_slug}  "${r.title.slice(0, 40)}"  ${r.start_date}…${r.end_date}`)

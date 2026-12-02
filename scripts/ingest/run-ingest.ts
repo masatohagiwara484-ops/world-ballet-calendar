@@ -223,7 +223,7 @@ const RENDER_SOURCES: Record<string, SourceConfig> = {
   'royal-ballet': { companySlug: 'royal-ballet', url: 'https://www.rbo.org.uk/tickets-and-events?hotFilter=ballet-and-dance', kind: 'html', render: true, performanceKind: 'ballet', maxPages: 3 },
   // The RBO site serves one calendar for both companies; drop ballet/shared
   // events from the opera filter so Royal Opera shows only genuine opera.
-  'royal-opera': { companySlug: 'royal-opera', url: 'https://www.rbo.org.uk/tickets-and-events?hotFilter=opera', kind: 'html', render: true, performanceKind: 'opera', maxPages: 3, excludeTitle: ROYAL_OPERA_BALLET_TITLE },
+  'royal-opera': { companySlug: 'royal-opera', url: 'https://www.rbo.org.uk/tickets-and-events?hotFilter=opera', kind: 'html', render: true, filterKind: 'opera', maxPages: 3, excludeTitle: ROYAL_OPERA_BALLET_TITLE },
   // Paris Opera — dedicated ballet and opera season pages.
   // filterKind (not performanceKind) so a genre chip the crawler happens to trip
   // can't land operas under the ballet company, as it did at Vienna.

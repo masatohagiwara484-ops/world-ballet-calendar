@@ -37,8 +37,13 @@ export const NON_PERFORMANCE_TITLE =
 // Swedish Ballet list open training sessions in the same feed as their shows.
 // "Relaxed Performance" is deliberately NOT matched: it is a real, staged
 // performance adapted for neurodivergent audiences.
+// Third pass 2026-12-02 from the 311-row stale queue: children's/adult classes
+// by age band, summer-intensive showings, exhibition & costume-design tours,
+// "Sip and Sketch", tea dances, public rehearsals ("Öffentliche Probe"),
+// Bayerische Staatsoper's "Ballett extra" talk series, ballet conversations
+// ("Ballettgespräch") and documentary screenings.
 const NON_VIEWABLE_TITLE =
-  /costume sale|kost[üu]mverkauf|ballettf[üu]hrung|opernf[üu]hrung|hausf[üu]hrung|\bf[üu]hrung\b|guided tour|adult ballet|adult class|open class|offene klasse|company class|zum zuschauen|brezeln|\bpretzel|\bworkshop\b|werkstatt|patenklasse|tanz für mich|sneak.?klub/i
+  /classes for ages|pre-ballet|summer intensive|exhibition tour|costume design tour|sip and sketch|tea dance|[öo]ffentliche probe|ballett extra|ballett\W*gespr[äa]ch|dokumentarfilm|documentary|costume sale|kost[üu]mverkauf|ballettf[üu]hrung|opernf[üu]hrung|hausf[üu]hrung|\bf[üu]hrung\b|guided tour|adult ballet|adult class|open class|public class|offene klasse|company class|zum zuschauen|brezeln|\bpretzel|\bworkshop\b|werkstatt|patenklasse|tanz für mich|sneak.?klub/i
 
 /** Ballet / shared RBO events that must not appear under the Royal Opera. */
 export const ROYAL_OPERA_BALLET_TITLE =
