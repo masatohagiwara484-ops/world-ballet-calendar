@@ -4,7 +4,8 @@ import type { Metadata } from 'next'
 import { ArrowLeft } from 'lucide-react'
 import { buildGraph, buildGraphAsync } from '@/lib/graph'
 import { searchAsync } from '@/lib/search'
-import EntityPerformanceRow from '@/components/entity/EntityPerformanceRow'
+import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
+import { todayISO } from '@/lib/dates'
 import FollowButton from '@/components/audience/FollowButton'
 import type { SearchResultItem } from '@/lib/types'
 
@@ -53,7 +54,7 @@ export default async function WorkPage({ params }: Props) {
     : null
 
   // Fetch every performance of this work
-  const { items, total } = await searchAsync({ work_slug: params.slug, page_size: 200 })
+  const { items, total } = await searchAsync({ work_slug: params.slug, start_date: todayISO(), page_size: 200 })
 
   // Group by year for visual organisation
   const byYear = new Map<string, SearchResultItem[]>()
@@ -191,11 +192,11 @@ export default async function WorkPage({ params }: Props) {
                   <h3 className="font-serif text-xl text-ivory/50 mb-4 border-b border-ivory/[0.08] pb-3">
                     {year}
                   </h3>
-                  <div className="glass-panel specular px-5 sm:px-8 py-2">
+                  <PerformanceList>
                     {byYear.get(year)!.map((item) => (
-                      <EntityPerformanceRow key={item.id} item={item} />
+                      <PerformanceRow key={item.id} performance={item} showCredits />
                     ))}
-                  </div>
+                  </PerformanceList>
                 </div>
               ))}
             </div>

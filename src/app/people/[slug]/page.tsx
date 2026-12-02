@@ -4,7 +4,8 @@ import type { Metadata } from 'next'
 import { ArrowLeft } from 'lucide-react'
 import { buildGraph, buildGraphAsync } from '@/lib/graph'
 import { searchAsync } from '@/lib/search'
-import EntityPerformanceRow from '@/components/entity/EntityPerformanceRow'
+import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
+import { todayISO } from '@/lib/dates'
 import FollowButton from '@/components/audience/FollowButton'
 import type { PersonRole, SearchResultItem } from '@/lib/types'
 import { SITE_URL } from '@/lib/site'
@@ -70,7 +71,7 @@ export default async function PersonPage({ params }: Props) {
   if (!person) notFound()
 
   // Fetch every performance credited to this person
-  const { items, total } = await searchAsync({ person_slug: params.slug, page_size: 200 })
+  const { items, total } = await searchAsync({ person_slug: params.slug, start_date: todayISO(), page_size: 200 })
 
   // Group performances by the primary role the person holds in each
   // We inspect item.credits to find this person and group by role
@@ -208,15 +209,11 @@ export default async function PersonPage({ params }: Props) {
                   </p>
                 </div>
 
-                <div className="glass-panel specular px-5 sm:px-8 py-2">
+                <PerformanceList>
                   {roleItems.map((item) => (
-                    <EntityPerformanceRow
-                      key={item.id}
-                      item={item}
-                      highlightRole={role}
-                    />
+                    <PerformanceRow key={item.id} performance={item} showCredits />
                   ))}
-                </div>
+                </PerformanceList>
               </div>
             ))
           ) : (
@@ -232,11 +229,11 @@ export default async function PersonPage({ params }: Props) {
                   {total} {total === 1 ? 'production' : 'productions'}
                 </p>
               </div>
-              <div className="glass-panel specular px-5 sm:px-8 py-2">
+              <PerformanceList>
                 {flatItems.map((item) => (
-                  <EntityPerformanceRow key={item.id} item={item} />
+                  <PerformanceRow key={item.id} performance={item} showCredits />
                 ))}
-              </div>
+              </PerformanceList>
             </>
           )}
         </div>

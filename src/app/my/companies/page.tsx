@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient } from '@/lib/auth/server'
 import { getCompanies } from '@/lib/data'
-import CompanyCard from '@/components/shared/CompanyCard'
+import CompanyRow, { CompanyTableHead } from '@/components/shared/CompanyRow'
+import { getCompanyStats } from '@/lib/company-stats'
 import UnfollowButton from './UnfollowButton'
 import SignOutButton from './SignOutButton'
 
@@ -19,12 +20,18 @@ interface FollowRow {
 }
 
 export default async function MyCompaniesPage() {
-  const supabase = createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // Auth unavailable (no Supabase config, network error) reads as signed out
+  // rather than an error page.
+  let supabase: ReturnType<typeof createClient> | null = null
+  let user: { id: string } | null = null
+  try {
+    supabase = createClient()
+    user = (await supabase.auth.getUser()).data.user
+  } catch {
+    user = null
+  }
 
-  if (!user) {
+  if (!user || !supabase) {
     return (
       <main className="min-h-screen flex items-center justify-center px-8 bg-stage">
         <div className="text-center max-w-md">
@@ -54,6 +61,7 @@ export default async function MyCompaniesPage() {
 
   const followedSlugs = new Set(((followData ?? []) as FollowRow[]).map((r) => r.entity_slug))
   const companies = (await getCompanies()).filter((c) => followedSlugs.has(c.slug))
+  const stats = await getCompanyStats()
 
   return (
     <main className="min-h-screen px-8 py-24 bg-stage">
@@ -76,11 +84,12 @@ export default async function MyCompaniesPage() {
             it to see it here.
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="border-t border-ivory">
+            <CompanyTableHead />
             {companies.map((company) => (
-              <div key={company.slug} className="relative">
-                <CompanyCard company={company} />
-                <div className="mt-3">
+              <div key={company.slug}>
+                <CompanyRow company={company} stats={stats[company.slug]} />
+                <div className="py-2 border-b border-[rgba(25,23,20,0.16)]">
                   <UnfollowButton entitySlug={company.slug} entityLabel={company.name} />
                 </div>
               </div>

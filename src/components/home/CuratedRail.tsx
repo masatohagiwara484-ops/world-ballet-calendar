@@ -1,111 +1,98 @@
+/**
+ * Opening soon (home) — small print tiles: what, who, where, and the two
+ * earning paths (Tickets, Stay). Four across on desktop; a swipe row on phones.
+ * The large colour-block posters are retired: the page stays compact and every
+ * tile is actionable.
+ *
+ * `handPicked` switches the heading only when rows are editor-flagged
+ * (is_featured) — the automatic fallback never claims to be chosen by hand.
+ */
 import Link from 'next/link'
-import { ArrowUpRight } from 'lucide-react'
-import GradientArt from '@/components/shared/GradientArt'
-import VerifiedDates from '@/components/shared/VerifiedDates'
-import { formatRange } from '@/components/shared/format'
-import { creditLine, KIND_LABEL } from '@/components/shared/design'
+import { formatRange, formatShortDate } from '@/components/shared/format'
+import { KIND_LABEL, ticketTarget } from '@/components/shared/design'
+import { hotelsUrl } from '@/lib/affiliate'
+import { addDaysISO, todayISO } from '@/lib/dates'
 import type { PerformanceWithCompany } from '@/lib/types'
 
-/**
- * CuratedRail — the editorial moat made visible.
- *
- * Operabase lists everything and curates nothing. Our defensible edge is human
- * judgement: a hand-picked set of the season's unmissable runs (the is_featured
- * flag is the editor's pick). This rail puts that judgement at the top of the
- * home page as a printed-brochure-style row of poster cards — the first thing
- * that says "this is a curated point of view, not a database dump."
- *
- * It renders NOTHING when there are no featured runs, so the home page degrades
- * honestly to its other sections rather than showing an empty editorial promise.
- */
 export default function CuratedRail({
   performances,
   handPicked = false,
 }: {
   performances: PerformanceWithCompany[]
-  /** True only when the rail holds editor-flagged (is_featured) rows. The copy
-   *  must not claim "chosen by hand" for the automatic fallback. */
   handPicked?: boolean
 }) {
   if (performances.length === 0) return null
   const title = handPicked ? 'Unmissable this season' : 'Opening soon'
 
   return (
-    <section
-      aria-label={title}
-      className="relative py-20 md:py-28 px-6 md:px-10"
-    >
+    <section aria-labelledby="opening-soon" className="px-4 md:px-8 pt-14 md:pt-20">
       <div className="max-w-7xl mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-3">
+        <div className="flex items-end justify-between gap-4 mb-5">
           <div>
-            <p className="eyebrow mb-3">
-              {handPicked ? 'Curated · This season' : 'Across the houses'}
-            </p>
-            <h2 className="font-serif text-4xl md:text-5xl text-ivory">{title}</h2>
+            <p className="eyebrow mb-2">{handPicked ? 'Curated · this season' : 'Across the houses'}</p>
+            <h2 id="opening-soon" className="font-serif text-4xl md:text-5xl leading-none text-ivory">
+              {title}
+            </h2>
           </div>
-          <Link
-            href="/calendar"
-            className="inline-flex items-center gap-1.5 text-ivory/62 text-xs tracking-[0.2em] uppercase hover:text-gold transition-colors shrink-0"
-          >
+          <Link href="/calendar" className="min-h-[44px] inline-flex items-center text-sm font-medium underline underline-offset-4 hover:text-gold shrink-0">
             The full season
-            <ArrowUpRight size={14} />
           </Link>
         </div>
-        <p className="text-ivory/75 text-sm md:text-base leading-relaxed max-w-2xl mb-10">
-          {handPicked
-            ? 'The handful of productions we would cross a border to see — dates confirmed with each house.'
-            : 'The next production at each house — every date confirmed with the company that stages it.'}
-        </p>
 
-        {/* Scroll-snap rail. Bleeds to the screen edge so the next card peeks,
-            signalling "there's more" without a visible scrollbar. */}
-        <div className="-mx-6 px-6 md:-mx-10 md:px-10">
-          <ul
-            className="flex gap-5 sm:gap-6 overflow-x-auto snap-x snap-mandatory pb-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {performances.map((p) => (
-              <li key={p.id} className="snap-start shrink-0 w-[76vw] sm:w-72 lg:w-80">
-                <CuratedCard performance={p} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul className="flex md:grid md:grid-cols-4 gap-3 md:gap-4 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {performances.map((p) => (
+            <li key={p.id} className="snap-start shrink-0 w-[232px] md:w-auto">
+              <OpeningCard performance={p} handPicked={handPicked} />
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   )
 }
 
-/** A single poster-style editorial card for a curated run. */
-function CuratedCard({ performance: p }: { performance: PerformanceWithCompany }) {
-  const credit = creditLine(p)
+function OpeningCard({ performance: p, handPicked }: { performance: PerformanceWithCompany; handPicked: boolean }) {
+  const tt = ticketTarget(p, p.company)
+  const today = todayISO()
+  const checkIn = p.start_date > today ? p.start_date : today
+  const stay = hotelsUrl({
+    city: p.company.city,
+    country: p.company.country,
+    lat: p.company.lat,
+    lng: p.company.lng,
+    startDate: checkIn,
+    endDate: addDaysISO(checkIn, 2),
+  })
   return (
-    <Link
-      href={`/performances/${p.id}`}
-      className="group glass-card specular block overflow-hidden rounded-glass h-full"
-    >
-      <GradientArt
-        seed={p.id}
-        title={p.title}
-        badge={KIND_LABEL[p.kind]}
-        mode="nameplate"
-        className="aspect-[4/5] w-full"
-      />
-      <div className="p-6">
-        {/* Title is the poster above; lead here with the run + place. */}
-        <p className="text-gold text-sm font-medium tabular-nums group-hover:text-gold-deep transition-colors">
-          {formatRange(p.start_date, p.end_date)}
-        </p>
-        <p className="mt-2 text-ivory text-base leading-snug">
-          {p.company.name}
-          {p.venue ? ` · ${p.venue}` : p.company.venue ? ` · ${p.company.venue}` : ''}
-        </p>
-        {credit && (
-          <p className="mt-2 text-ivory/38 text-xs leading-relaxed line-clamp-1">{credit}</p>
+    <article className="h-full flex flex-col gap-1 p-4 bg-stage-elevated border border-[rgba(25,23,20,0.16)] rounded-[6px]">
+      <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">
+        {KIND_LABEL[p.kind]} · {handPicked ? formatRange(p.start_date, p.end_date) : `from ${formatShortDate(p.start_date)}`}
+      </p>
+      <Link href={`/performances/${p.id}`} className="font-serif text-[22px] leading-tight hover:text-gold transition-colors">
+        {p.title}
+      </Link>
+      <p className="text-[13px] text-ivory/75">{p.company.name}</p>
+      <p className="text-[13px] text-ivory/75 mb-2">{p.company.city}</p>
+      <div className="mt-auto flex gap-2">
+        {tt && (
+          <a
+            href={tt.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-1 h-11 inline-flex items-center justify-center rounded-full bg-ivory text-stage text-[13px] font-medium hover:bg-gold transition-colors"
+          >
+            {tt.isBoxOffice ? 'Box office' : 'Tickets'}
+          </a>
         )}
-        {p.last_verified && (
-          <VerifiedDates lastVerified={p.last_verified} variant="compact" className="mt-3" />
-        )}
+        <a
+          href={stay}
+          target="_blank"
+          rel="noopener noreferrer sponsored"
+          className="flex-1 h-11 inline-flex items-center justify-center rounded-full border border-ivory text-[13px] font-medium hover:bg-stage-deep transition-colors"
+        >
+          Stay
+        </a>
       </div>
-    </Link>
+    </article>
   )
 }

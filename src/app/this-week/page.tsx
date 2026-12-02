@@ -1,10 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ArrowUpRight } from 'lucide-react'
-import { getThisWeek, shortRunLabel } from '@/lib/this-week'
-import { KIND_LABEL } from '@/components/shared/design'
+import { getThisWeek } from '@/lib/this-week'
 import ShareThisWeek from '@/components/audience/ShareThisWeek'
 import { SITE_URL } from '@/lib/site'
+import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
 
 export const revalidate = 3600
 
@@ -53,30 +51,13 @@ export default async function ThisWeekPage() {
 
         {/* The list */}
         {performances.length > 0 ? (
-          <div className="lucid-glass holo-sheen px-5 sm:px-8 py-2">
+          <PerformanceList>
             {performances.map((p) => (
-              <Link
-                key={p.id}
-                href={`/performances/${p.id}`}
-                className="group grid grid-cols-[7rem_1fr_auto] sm:grid-cols-[10rem_1fr_auto] items-start gap-4 sm:gap-8 py-5 border-b border-[rgba(26,22,15,0.10)] last:border-0 hover:bg-gold/[0.04] transition-colors px-3 -mx-3 rounded-glass-sm"
-              >
-                <p className="text-gold text-sm tabular-nums pt-0.5">
-                  {shortRunLabel(p.start_date, p.end_date)}
-                </p>
-                <div className="min-w-0">
-                  <h3 className="font-serif text-lg text-ivory group-hover:text-gold-deep transition-colors">
-                    {p.title}
-                  </h3>
-                  <p className="text-ivory/62 text-sm mt-0.5">
-                    {p.company.name} · {KIND_LABEL[p.kind]}
-                  </p>
-                </div>
-                <ArrowUpRight size={18} className="mt-1 text-ivory/30 group-hover:text-gold transition-colors shrink-0" />
-              </Link>
+              <PerformanceRow key={p.id} performance={p} />
             ))}
-          </div>
+          </PerformanceList>
         ) : (
-          <p className="py-16 text-center text-ivory/55 text-sm lucid-glass holo-sheen rounded-glass">
+          <p className="py-12 text-center text-ivory/75 border-t border-ivory">
             The new season is being announced. Check back soon — or follow The
             Première Edit to get the week in your inbox.
           </p>
