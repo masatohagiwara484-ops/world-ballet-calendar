@@ -65,7 +65,11 @@ find out why:
 Commit source-config fixes on a branch; they are code changes like any other.
 
 ### 4. Verify before asking — the first-pass review
-`npm run review:pending` lists what the crawl wrote. For each house with pending
+Review only what THIS crawl confirmed: `npm run review:pending -- --fresh`.
+Rows the crawl did not see in the last 24h (`--stale`) are leftovers from
+older runs — never publish them; they are cleared in step 6.
+
+`npm run review:pending -- --fresh` lists what the crawl wrote. For each house with pending
 rows, open the row's `source_url` (or the house listing) in Chrome and check:
 - title and run dates match the official page (watch the year on runs that
   cross New Year, and two engagements merged into one long run);
@@ -93,9 +97,12 @@ Then ask once: publish these? Wait for the answer.
 
 ### 6. Publish (only after the yes)
 ```bash
-npm run review:pending -- --publish          # or -- --slug <slug> --publish
+npm run review:pending -- --fresh --publish  # or add --slug <slug>
+npm run review:pending -- --stale --reject   # clear leftovers no crawl confirmed
 npm run clean:published -- --yes             # only if the owner approved the hides
 ```
+The guard also withholds runs that have already ended, so a months-old queue
+can never stamp a finished show as "verified today".
 Read the receipt — the guard names anything it withheld. Then confirm on the
 live site (`/calendar`, one house page, `/this-week`): the rows are there and
 the VerifiedDates badge shows today's date.
