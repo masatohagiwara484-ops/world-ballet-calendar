@@ -3,8 +3,8 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { getCompanies, getCompanyBySlug, getPerformances } from '@/lib/data'
 import { typeLabel } from '@/components/shared/design'
-import { companyGradient } from '@/lib/companyPalette'
-import PerformanceListItem from '@/components/shared/PerformanceListItem'
+import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
+import { todayISO } from '@/lib/dates'
 import FollowButton from '@/components/audience/FollowButton'
 import VenueMapLoader from '@/components/map/VenueMapLoader'
 import type { Company, PerformanceWithCompany } from '@/lib/types'
@@ -82,7 +82,10 @@ export default async function CompanyPage({ params }: Props) {
   const company = await getCompanyBySlug(params.slug)
   if (!company) notFound()
 
-  const performances = await getPerformances({ company_slug: company.slug })
+  // Runs still to come — a finished show is not something a reader can book.
+  const performances = (await getPerformances({ company_slug: company.slug })).filter(
+    (p) => p.end_date >= todayISO()
+  )
   const jsonLd = buildJsonLd(company, performances)
   const heritage = company.founded_year ? 2026 - company.founded_year : null
 
@@ -93,23 +96,15 @@ export default async function CompanyPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* Editorial hero — white-based, per-company tint (matches the cards) */}
-      <section
-        className="relative pt-36 pb-20 px-6 md:px-10 overflow-hidden"
-        style={{ background: companyGradient(company.slug) }}
-      >
-        <div
-          aria-hidden
-          className="absolute -top-24 -right-24 w-[34rem] h-[34rem] rounded-full opacity-40 blur-3xl"
-          style={{ background: 'radial-gradient(circle, rgba(160,122,63,0.30) 0%, transparent 70%)' }}
-        />
+      {/* Hero — paper, closed by an ink rule (the programme look) */}
+      <section className="relative pt-28 md:pt-32 pb-12 px-4 md:px-8 border-b border-ivory">
 
         <div className="relative max-w-5xl mx-auto">
-          <p className="text-gold-deep text-[13px] tracking-[0.34em] uppercase mb-5">
+          <p className="eyebrow mb-4">
             {typeLabel(company.type)} · {company.country}
           </p>
           {/* Extra line-height + padding so gold-clip descenders (e.g. "Royal") never cut. */}
-          <h1 className="font-warbler text-6xl md:text-[5.85rem] text-gradient-gold leading-[1.16] pb-[0.12em]">
+          <h1 className="font-serif text-6xl md:text-8xl text-ivory leading-[0.98]">
             {company.name}
           </h1>
           {company.name_local && company.name_local !== company.name && (
@@ -249,13 +244,11 @@ export default async function CompanyPage({ params }: Props) {
           </div>
 
           {performances.length > 0 ? (
-            <div className="glass-panel specular px-5 sm:px-8 py-2">
-              {performances.map((p, i) => (
-                <div key={p.id} className={i === 0 ? '[&>a]:border-t-0' : ''}>
-                  <PerformanceListItem performance={p} hideCompany />
-                </div>
+            <PerformanceList>
+              {performances.map((p) => (
+                <PerformanceRow key={p.id} performance={p} hideCompany />
               ))}
-            </div>
+            </PerformanceList>
           ) : (
             <div className="glass-panel py-20 text-center">
               <p className="text-ivory/40 text-xs tracking-[0.3em] uppercase mb-3">

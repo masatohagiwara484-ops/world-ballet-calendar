@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { searchAsync } from '@/lib/search'
 import type { SearchFilters, SearchSort, WorkKind } from '@/lib/types'
 import SearchBox from '@/components/search/SearchBox'
-import ResultCard from '@/components/search/ResultCard'
+import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
 import FilterRail from '@/components/search/FilterRail'
 import ActiveFilters from '@/components/search/ActiveFilters'
 import Pagination from '@/components/search/Pagination'
@@ -168,11 +168,11 @@ export default async function SearchPage({ searchParams }: PageProps) {
           {/* Results column */}
           <div className="flex-1 min-w-0 w-full">
             {result.items.length > 0 ? (
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <PerformanceList>
                 {result.items.map((item) => (
-                  <ResultCard key={item.id} item={item} />
+                  <PerformanceRow key={item.id} performance={item} />
                 ))}
-              </div>
+              </PerformanceList>
             ) : (
               <div className="glass-panel p-16 text-center">
                 <p className="font-serif text-2xl text-ivory/60 mb-3">No performances found</p>

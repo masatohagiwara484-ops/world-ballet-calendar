@@ -3,8 +3,9 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import clsx from 'clsx'
-import CompanyCard from '@/components/shared/CompanyCard'
+import CompanyRow, { CompanyTableHead } from '@/components/shared/CompanyRow'
 import type { Company } from '@/lib/types'
+import type { CompanyStats } from '@/lib/company-stats'
 
 type TypeFilter = 'all' | 'ballet' | 'opera' | 'both'
 
@@ -15,7 +16,13 @@ const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
   { value: 'both', label: 'Both' },
 ]
 
-export default function CompanyDirectory({ companies }: { companies: Company[] }) {
+export default function CompanyDirectory({
+  companies,
+  stats,
+}: {
+  companies: Company[]
+  stats: Record<string, CompanyStats>
+}) {
   const [type, setType] = useState<TypeFilter>('all')
   const [country, setCountry] = useState('')
   const [query, setQuery] = useState('')
@@ -35,17 +42,17 @@ export default function CompanyDirectory({ companies }: { companies: Company[] }
         if (!hay.includes(q)) return false
       }
       return true
-    })
-  }, [companies, type, country, query])
+    }).sort((a, b) => (stats[b.slug]?.upcoming ?? 0) - (stats[a.slug]?.upcoming ?? 0) || a.name.localeCompare(b.name))
+  }, [companies, type, country, query, stats])
 
   return (
     <div>
       {/* Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-end gap-5 mb-10">
+      <div className="flex flex-col lg:flex-row lg:items-end gap-4 py-5">
         <div
           role="group"
           aria-label="Filter by type"
-          className="glass-pill inline-flex p-1 self-start"
+          className="flex flex-wrap gap-2 self-start"
         >
           {TYPE_OPTIONS.map((o) => (
             <button
@@ -53,10 +60,10 @@ export default function CompanyDirectory({ companies }: { companies: Company[] }
               onClick={() => setType(o.value)}
               aria-pressed={type === o.value}
               className={clsx(
-                'px-5 py-2 rounded-full text-[11px] tracking-[0.18em] uppercase transition-colors',
+                'h-11 px-4 rounded-full border text-sm font-medium transition-colors',
                 type === o.value
-                  ? 'bg-gold text-stage font-medium'
-                  : 'text-ivory/62 hover:text-ivory'
+                  ? 'bg-ivory text-stage border-ivory'
+                  : 'border-[rgba(25,23,20,0.3)] hover:border-ivory'
               )}
             >
               {o.label}
@@ -65,13 +72,11 @@ export default function CompanyDirectory({ companies }: { companies: Company[] }
         </div>
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] tracking-[0.2em] uppercase text-ivory/38">
-            Country
-          </span>
+          <span className="sr-only">Country</span>
           <select
             value={country}
             onChange={(e) => setCountry(e.target.value)}
-            className="glass-pill bg-transparent px-5 py-2.5 text-sm text-ivory outline-none cursor-pointer min-w-[12rem] [&>option]:bg-stage-elevated [&>option]:text-ivory"
+            className="h-11 rounded-full border border-[rgba(25,23,20,0.3)] bg-stage-elevated px-4 text-sm text-ivory cursor-pointer min-w-[12rem]"
           >
             <option value="">All countries</option>
             {countries.map((c) => (
@@ -83,37 +88,36 @@ export default function CompanyDirectory({ companies }: { companies: Company[] }
         </label>
 
         <label className="flex flex-col gap-1.5 lg:ml-auto w-full lg:w-72">
-          <span className="text-[10px] tracking-[0.2em] uppercase text-ivory/38">
-            Search
-          </span>
+          <span className="sr-only">Search companies</span>
           <div className="relative">
             <Search
               size={16}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-ivory/40 z-10"
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-ivory/60 z-10"
             />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Company, city, country"
-              className="glass-pill w-full bg-transparent pl-10 pr-4 py-2.5 text-sm text-ivory placeholder:text-ivory/38 outline-none"
+              className="w-full h-11 rounded-full border border-[rgba(25,23,20,0.3)] bg-stage-elevated pl-10 pr-4 text-sm text-ivory placeholder:text-ivory/55"
             />
           </div>
         </label>
       </div>
 
-      <p className="text-ivory/38 text-[10px] tracking-[0.22em] uppercase mb-8">
+      <p className="sr-only" aria-live="polite">
         {filtered.length} {filtered.length === 1 ? 'company' : 'companies'} found
       </p>
 
       {filtered.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <section aria-label="Companies" className="border-t border-ivory">
+          <CompanyTableHead />
           {filtered.map((company) => (
-            <CompanyCard key={company.id} company={company} />
+            <CompanyRow key={company.id} company={company} stats={stats[company.slug]} />
           ))}
-        </div>
+        </section>
       ) : (
-        <p className="py-20 text-center text-ivory/40 text-sm">
+        <p className="py-20 text-center text-ivory/70 text-sm">
           No companies match these filters.
         </p>
       )}

@@ -3,8 +3,9 @@ import { ArrowUpRight } from 'lucide-react'
 import { getCompanies, getPerformances } from '@/lib/data'
 import SearchHero from '@/components/home/SearchHero'
 import CuratedRail from '@/components/home/CuratedRail'
-import CompanyCard from '@/components/shared/CompanyCard'
-import PerformanceListItem from '@/components/shared/PerformanceListItem'
+import CompanyRow, { CompanyTableHead } from '@/components/shared/CompanyRow'
+import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
+import { getCompanyStats } from '@/lib/company-stats'
 import NewsletterCapture from '@/components/audience/NewsletterCapture'
 
 export const revalidate = 3600
@@ -20,11 +21,12 @@ function thisWeekRange(): { start: string; end: string } {
 export default async function HomePage() {
   const { start, end } = thisWeekRange()
 
-  const [companies, weekPerformances, featured, upcoming] = await Promise.all([
+  const [companies, weekPerformances, featured, upcoming, stats] = await Promise.all([
     getCompanies(),
     getPerformances({ start_date: start, end_date: end }),
     getPerformances({ featured_only: true }),
     getPerformances({ start_date: start }),
+    getCompanyStats(),
   ])
 
   // Prefer this-week runs; fall back to the earliest upcoming.
@@ -38,15 +40,20 @@ export default async function HomePage() {
   let curated = featured
   if (curated.length === 0) {
     const seen = new Set<string>()
+    // "Opening soon" means a first night still ahead — not a run already playing.
     curated = upcoming.filter((p) => {
+      if (p.start_date < start) return false
       if (seen.has(p.company_id)) return false
       seen.add(p.company_id)
       return true
     })
   }
-  curated = curated.slice(0, 12)
+  curated = curated.slice(0, 8)
 
-  const teaser = companies.slice(0, 8)
+  // Busiest houses first — the teaser should lead with seasons people can book.
+  const teaser = [...companies]
+    .sort((a, b) => (stats[b.slug]?.upcoming ?? 0) - (stats[a.slug]?.upcoming ?? 0))
+    .slice(0, 6)
 
   return (
     <>
@@ -57,86 +64,53 @@ export default async function HomePage() {
           Hidden entirely only when there is no performance data at all. */}
       <CuratedRail performances={curated} handPicked={featured.length > 0} />
 
-      {/* This Week on Stage */}
-      <section
-        aria-label="This week on stage"
-        className="relative py-20 md:py-28 px-6 md:px-10"
-      >
-        <div className="max-w-5xl mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-10">
+      {/* This week on stage */}
+      <section aria-labelledby="this-week" className="px-4 md:px-8 pt-16 md:pt-24">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex items-end justify-between gap-4 mb-5">
             <div>
-              <p className="text-gold text-[11px] tracking-[0.4em] uppercase mb-3">
-                On Stage Now
-              </p>
-              <h2 className="font-serif text-4xl md:text-5xl text-gradient-gold">
-                This week on stage
-              </h2>
+              <p className="eyebrow mb-2">On stage now</p>
+              <h2 id="this-week" className="font-serif text-4xl md:text-5xl leading-none">This week on stage</h2>
             </div>
-            <div className="flex items-center gap-6">
-              <Link
-                href="/this-week"
-                className="inline-flex items-center gap-1.5 text-ivory/62 text-xs tracking-[0.2em] uppercase hover:text-gold transition-colors"
-              >
+            <div className="flex gap-5 shrink-0">
+              <Link href="/this-week" className="min-h-[44px] inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4 hover:text-gold">
                 Share this week
-                <ArrowUpRight size={14} />
               </Link>
-              <Link
-                href="/calendar"
-                className="inline-flex items-center gap-1.5 text-ivory/62 text-xs tracking-[0.2em] uppercase hover:text-gold transition-colors"
-              >
-                Full calendar
-                <ArrowUpRight size={14} />
+              <Link href="/calendar" className="hidden sm:inline-flex min-h-[44px] items-center gap-1 text-sm font-medium underline underline-offset-4 hover:text-gold">
+                Full calendar <ArrowUpRight size={14} aria-hidden />
               </Link>
             </div>
           </div>
-
           {strip.length > 0 ? (
-            <div className="glass-panel specular px-5 sm:px-8 py-2">
-              {strip.map((p, i) => (
-                <div key={p.id} className={i === 0 ? '[&>a]:border-t-0' : ''}>
-                  <PerformanceListItem performance={p} />
-                </div>
+            <PerformanceList>
+              {strip.map((p) => (
+                <PerformanceRow key={p.id} performance={p} />
               ))}
-            </div>
+            </PerformanceList>
           ) : (
-            <p className="py-16 text-center text-ivory/60 text-sm glass-panel">
+            <p className="py-12 text-center text-ivory/75 border-t border-ivory">
               The new season is being announced. Check back soon.
             </p>
           )}
         </div>
       </section>
 
-      {/* Companies teaser */}
-      <section
-        aria-label="Featured companies"
-        className="relative py-20 md:py-28 px-6 md:px-10 bg-stage-elevated"
-        style={{
-          backgroundImage:
-            'radial-gradient(ellipse at 80% 0%, rgba(27,42,74,0.10) 0%, transparent 55%)',
-        }}
-      >
+      {/* Companies teaser — the same rows as the directory */}
+      <section aria-labelledby="companies-teaser" className="px-4 md:px-8 pt-16 md:pt-24">
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-12">
+          <div className="flex items-end justify-between gap-4 mb-5">
             <div>
-              <p className="text-gold text-[11px] tracking-[0.4em] uppercase mb-3">
-                Directory
-              </p>
-              <h2 className="font-serif text-4xl md:text-5xl text-ivory">
-                The companies
-              </h2>
+              <p className="eyebrow mb-2">Directory</p>
+              <h2 id="companies-teaser" className="font-serif text-4xl md:text-5xl leading-none">The companies</h2>
             </div>
-            <Link
-              href="/companies"
-              className="inline-flex items-center gap-1.5 text-ivory/62 text-xs tracking-[0.2em] uppercase hover:text-gold transition-colors"
-            >
-              All companies
-              <ArrowUpRight size={14} />
+            <Link href="/companies" className="min-h-[44px] inline-flex items-center text-sm font-medium underline underline-offset-4 hover:text-gold shrink-0">
+              All {companies.length} companies
             </Link>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="border-t border-ivory">
+            <CompanyTableHead />
             {teaser.map((company) => (
-              <CompanyCard key={company.id} company={company} />
+              <CompanyRow key={company.id} company={company} stats={stats[company.slug]} />
             ))}
           </div>
         </div>
@@ -153,7 +127,7 @@ export default async function HomePage() {
               {
                 step: '01',
                 title: 'Search by one word',
-                body: 'Type a work, an artist, or a city — and surface every matching performance on Earth instantly.',
+                body: 'Type a work, an artist, or a city — and see every matching performance we have verified.',
               },
               {
                 step: '02',

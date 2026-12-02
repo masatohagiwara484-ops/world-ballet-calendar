@@ -7,9 +7,9 @@ import { getCities, getCityBySlug, travelWindows, type TravelWindowKey } from '@
 import { getCityTrip, cityTripContext } from '@/lib/trips'
 import { tripBundle, hotelsUrl, type BundleKey } from '@/lib/affiliate'
 import { addDaysISO, todayISO } from '@/lib/dates'
-import { ticketTarget } from '@/components/shared/design'
 import { formatRange, formatShortDate } from '@/components/shared/format'
 import FollowButton from '@/components/audience/FollowButton'
+import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
 import type { SearchResultItem } from '@/lib/types'
 
 export const revalidate = 3600
@@ -155,44 +155,11 @@ export default async function CityPage({ params, searchParams }: Props) {
                 </p>
               </div>
             ) : (
-              <ol className="border-t border-ivory">
-                {running.map((p) => {
-                  const tt = ticketTarget(p, p.company)
-                  const venue = p.venue ?? p.company.venue
-                  return (
-                    <li
-                      key={p.id}
-                      className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">
-                          {p.kind} · {formatRange(p.start_date, p.end_date)}
-                        </p>
-                        <Link
-                          href={`/performances/${p.id}`}
-                          className="block font-serif text-2xl leading-tight mt-1 hover:text-gold transition-colors"
-                        >
-                          {p.title}
-                        </Link>
-                        <p className="text-sm text-ivory/75 mt-0.5">
-                          {p.company.name}
-                          {venue ? ` · ${venue}` : ''}
-                        </p>
-                      </div>
-                      {tt && (
-                        <a
-                          href={tt.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="h-11 px-4 inline-flex items-center gap-1.5 rounded-full border border-ivory text-sm font-medium hover:bg-ivory hover:text-stage transition-colors"
-                        >
-                          {tt.isBoxOffice ? 'Box office' : 'Tickets'} <ArrowUpRight size={14} aria-hidden />
-                        </a>
-                      )}
-                    </li>
-                  )
-                })}
-              </ol>
+              <PerformanceList>
+                {running.map((p) => (
+                  <PerformanceRow key={p.id} performance={p} showStay={false} />
+                ))}
+              </PerformanceList>
             )}
           </section>
 
