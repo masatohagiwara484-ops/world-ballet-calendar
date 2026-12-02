@@ -1,16 +1,17 @@
 name: Ingest
 
-# Crawls each source's website/feed every 2 days, extracts performances, resolves
+# Crawls each source's website/feed on demand, extracts performances, resolves
 # entities, and writes them to Supabase as review_status='pending'. NOTHING is
 # published here — the owner approves via Telegram (the webhook flips pending →
 # published). Each source runs in isolation; one failing source never fails the
 # whole job (the orchestrator handles per-source errors and `continue-on-error`
 # guards the step).
 
+# Schedule removed 2026-12-02 (owner's call). A GitHub runner has a datacenter
+# IP, which most houses refuse with 403, so this cron could never refresh the
+# season. The routine refresh now runs on the owner's Mac — the
+# `season-refresh` skill. Kept runnable by hand for the feed houses.
 on:
-  schedule:
-    # Every 2 days at 04:17 UTC (off-the-hour to avoid cron congestion).
-    - cron: '17 4 */2 * *'
   workflow_dispatch: {}
 
 concurrency:
