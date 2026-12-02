@@ -123,7 +123,7 @@ function CategoryCard({ cat }: { cat: Category }) {
         <p
           className="mb-3"
           style={{
-            color: '#A8842A',
+            color: '#6E1E2B',
             fontSize: '11px',
             letterSpacing: '0.4em',
             textTransform: 'uppercase',
@@ -150,7 +150,7 @@ function CategoryCard({ cat }: { cat: Category }) {
             />
             <span
               style={{
-                color: live ? '#A8842A' : 'rgba(26,26,26,0.40)',
+                color: live ? '#6E1E2B' : 'rgba(26,26,26,0.40)',
                 fontSize: '10px',
                 letterSpacing: '0.18em',
                 textTransform: 'uppercase',
@@ -176,7 +176,7 @@ export default function PartnersPage() {
           <p
             className="mb-5"
             style={{
-              color: '#A8842A',
+              color: '#6E1E2B',
               fontSize: '11px',
               letterSpacing: '0.4em',
               textTransform: 'uppercase',
@@ -195,7 +195,7 @@ export default function PartnersPage() {
           </p>
           <div className="mt-9">
             <Link
-              href="/trips"
+              href="/cities"
               className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-gold text-[#111] font-semibold text-xs tracking-[0.22em] uppercase hover:bg-gold-bright hover:shadow-glow-gold transition-all"
             >
               Browse trip bundles
@@ -211,7 +211,7 @@ export default function PartnersPage() {
           <span className="w-1.5 h-1.5 rounded-full bg-gold-deep" />
           <span
             style={{
-              color: '#A8842A',
+              color: '#6E1E2B',
               fontSize: '11px',
               letterSpacing: '0.3em',
               textTransform: 'uppercase',
@@ -242,7 +242,7 @@ export default function PartnersPage() {
             <p
               className="mb-5"
               style={{
-                color: '#A8842A',
+                color: '#6E1E2B',
                 fontSize: '11px',
                 letterSpacing: '0.4em',
                 textTransform: 'uppercase',
@@ -277,7 +277,7 @@ export default function PartnersPage() {
             <p
               className="mb-2"
               style={{
-                color: '#A8842A',
+                color: '#6E1E2B',
                 fontSize: '10px',
                 letterSpacing: '0.3em',
                 textTransform: 'uppercase',

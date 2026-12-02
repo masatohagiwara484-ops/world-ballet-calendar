@@ -55,7 +55,7 @@ export default async function HomePage() {
       {/* Unmissable this season — the curated editorial rail (the moat).
           Featured picks first; otherwise a curated fallback of upcoming runs.
           Hidden entirely only when there is no performance data at all. */}
-      <CuratedRail performances={curated} />
+      <CuratedRail performances={curated} handPicked={featured.length > 0} />
 
       {/* This Week on Stage */}
       <section
@@ -188,7 +188,7 @@ export default async function HomePage() {
         className="relative py-20 md:py-28 px-6 md:px-10 bg-stage-elevated"
         style={{
           backgroundImage:
-            'radial-gradient(ellipse at 50% 100%, rgba(212,175,55,0.08) 0%, transparent 60%)',
+            'radial-gradient(ellipse at 50% 100%, rgba(160,122,63,0.08) 0%, transparent 60%)',
         }}
       >
         <NewsletterCapture />

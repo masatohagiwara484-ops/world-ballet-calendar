@@ -36,7 +36,7 @@ export default function LegalPage({
           <p
             className="mb-5"
             style={{
-              color: '#A8842A',
+              color: '#6E1E2B',
               fontSize: '15px',
               letterSpacing: '0.4em',
               textTransform: 'uppercase',

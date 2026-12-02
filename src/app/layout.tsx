@@ -1,54 +1,28 @@
 import type { Metadata } from 'next'
-import { Manrope, Cormorant_Garamond, Italiana, Fraunces, Playfair_Display } from 'next/font/google'
+import { Inter, Bodoni_Moda } from 'next/font/google'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
 import NewsletterPopup from '@/components/audience/NewsletterPopup'
 import { SITE_URL, SITE_NAME } from '@/lib/site'
 import './globals.css'
 
-// Body / UI — Manrope (refined geometric sans, weights 300–700)
-const manrope = Manrope({
+// Body / UI — Inter
+const inter = Inter({
   subsets: ['latin'],
   variable: '--font-sans',
   display: 'swap',
-  weight: ['300', '400', '500', '600', '700'],
 })
 
-// Display / headlines — Cormorant Garamond (couture serif, 400–600)
-const cormorant = Cormorant_Garamond({
+// Display — Bodoni Moda, variable with optical sizes so it stays legible small.
+// Every former display face (Cormorant, Italiana, Fraunces, Playfair) now maps
+// here through tailwind.config.ts — one serif across the site.
+const bodoni = Bodoni_Moda({
   subsets: ['latin'],
   variable: '--font-serif',
   display: 'swap',
-  weight: ['400', '500', '600', '700'],
-})
-
-// "The Seasons" substitute — Italiana (delicate high-fashion display serif)
-// Scoped to the hero headline/tagline and footer brand text only.
-const italiana = Italiana({
-  subsets: ['latin'],
-  variable: '--font-seasons',
-  display: 'swap',
-  weight: ['400'],
-})
-
-// "Warbler" substitute — Fraunces, soft axis (vintage-feel display serif)
-// Scoped to company names and descriptions only.
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  variable: '--font-warbler',
-  display: 'swap',
-  weight: 'variable',
   style: ['normal', 'italic'],
-  axes: ['SOFT', 'opsz'],
-})
-
-// Footer brand serif — Playfair Display (elegant high-contrast serif with TRUE
-// bold weights, so the footer can read at ~700 instead of faux-bolding Italiana).
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  variable: '--font-playfair',
-  display: 'swap',
-  weight: ['400', '600', '700', '800'],
+  axes: ['opsz'],
+  adjustFontFallback: false,
 })
 
 export const metadata: Metadata = {
@@ -98,7 +72,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${cormorant.variable} ${italiana.variable} ${fraunces.variable} ${playfair.variable}`}>
+    <html lang="en" className={`${inter.variable} ${bodoni.variable}`}>
       <body className="bg-stage text-ivory font-sans antialiased">
         {/*
           Opening curtain animation — DISABLED (removed from the live site).

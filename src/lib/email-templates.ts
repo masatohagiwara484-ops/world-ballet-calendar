@@ -10,7 +10,7 @@ import { formatRange } from '@/components/shared/format'
 export { SITE_URL } from '@/lib/site'
 import { SITE_URL } from '@/lib/site'
 
-const GOLD = '#A8842A'
+const GOLD = '#6E1E2B'
 const INK = '#1A1A1A'
 const FAINT = '#8A857C'
 const GROUND = '#FAFAF8'
@@ -248,7 +248,7 @@ export function digestHtml(input: DigestInput): string {
         </td></tr>
 
         <tr><td style="padding-top:34px;">
-          <div style="font-family:${SANS};font-size:11px;color:${FAINT};line-height:1.7;background:rgba(212,175,55,0.06);border-left:2px solid ${GOLD};padding:12px 14px;">
+          <div style="font-family:${SANS};font-size:11px;color:${FAINT};line-height:1.7;background:rgba(160,122,63,0.06);border-left:2px solid ${GOLD};padding:12px 14px;">
             Dates and programmes can change at the house's discretion. Please confirm on the
             company's own site before booking or travelling — every entry above links to it.
           </div>

@@ -33,7 +33,7 @@ This project shipped a blank hero three times because verification stopped at "b
 4. **Read the screenshot with the Read tool and look at it.** Checklist:
    - Hero: globe visible (textured sphere, not blank/white)?
    - Data: real company/performance names visible (not empty states)?
-   - Typography: Playfair Display headlines rendering?
+   - Typography: Bodoni Moda headlines rendering (not a fallback serif)?
    - Mobile: no horizontal overflow, nav usable?
 5. Verdict must cite the screenshot. "Compiled successfully" is NOT a pass.
 

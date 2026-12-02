@@ -18,7 +18,7 @@ accuracy, design, trust, and travel — never on raw volume.
 量では戦わず、厳選＋深さで勝つ。
 
 - **Tagline:** *The world's great stages — worth the journey.*
-- **Live:** https://worldballetoperacalender.vercel.app
+- **Live:** https://www.premierestages.com
 - **Plan:** `docs/ROADMAP.md` is the single execution plan. Daily records: `reports/day-XX-report.md`.
 
 ## 2. Brand Charter — première / ブランド憲章
@@ -30,13 +30,14 @@ Quality is defined by our own standards, not by reference to other brands
 
 1. **Never a wrong date.** Provenance is visible (`last_verified`/`source_url` →
    VerifiedDates badge). Empty state > wrong date. Fabricated data: never.
-2. **Every surface feels like a printed season brochure.** 全UIは上質な季刊
-   パンフレットの質感 — White Gradient Luxury: base `#FAFAF8`/`#FFFFFF`/`#FAF8F5`,
-   gradient `linear-gradient(135deg,#FFFFFF 0%,#F5F0EA 100%)`, gold `#D4AF37`,
-   jewel accents navy `#1B2A4A` / forest `#1A3A2E` / purple `#2D1B4E`,
-   Playfair Display + Inter. (Tokens: `docs/DESIGN_SYSTEM.md`.)
-3. **Motion has purpose.** GSAP 0.8s+, purposeful depth — animation supports the
-   function, never decorates it. `prefers-reduced-motion` always respected.
+2. **Every surface feels like a printed programme.** 全UIは上質な公演プログラムの
+   質感 — The Printed Programme (2026-12): paper `#F3EEE6`/`#FBF8F3`, ink `#191714`,
+   velvet accent `#6E1E2B`, brass hairline `#A07A3F` (decoration only), flat print
+   surfaces with ink rules, Bodoni Moda (display) + Inter (UI). Tokens live in
+   `tailwind.config.ts` (`stage`=paper, `ivory`=ink, `gold`=velvet) — the palette
+   may still be tuned there. (Spec: `docs/DESIGN_SYSTEM.md`.)
+3. **Motion has purpose.** Short, functional transitions — animation supports the
+   function, never decorates it (no shimmer, glow or ambient loops). `prefers-reduced-motion` always respected.
 4. **Editorial voice, not aggregator voice.** Confident, restrained, a curator.
    Never over-promise scale while the catalogue is curated. No dead "Coming Soon"
    pages in public nav.

@@ -4,7 +4,6 @@ import type { Metadata } from 'next'
 import { ArrowLeft } from 'lucide-react'
 import { buildGraph, buildGraphAsync } from '@/lib/graph'
 import { searchAsync } from '@/lib/search'
-import { gradientFor } from '@/components/shared/design'
 import EntityPerformanceRow from '@/components/entity/EntityPerformanceRow'
 import FollowButton from '@/components/audience/FollowButton'
 import type { PersonRole, SearchResultItem } from '@/lib/types'
@@ -101,7 +100,6 @@ export default async function PersonPage({ params }: Props) {
   const hasGroups = roleGroups.length > 0
   const flatItems = hasGroups ? [] : items
 
-  const gradient = gradientFor(params.slug)
   const roleStr = humanizeRoles(person.roles)
 
   // JSON-LD
@@ -123,19 +121,14 @@ export default async function PersonPage({ params }: Props) {
       {/* Gradient hero */}
       <section
         className="relative pt-36 pb-24 px-6 md:px-10 overflow-hidden"
-        style={{ background: gradient }}
+        style={{ background: "var(--surface-base)", borderBottom: "1px solid var(--ink)" }}
       >
         {/* Gold aura */}
-        <div
-          aria-hidden
-          className="absolute -top-24 -right-24 w-[34rem] h-[34rem] rounded-full opacity-20 blur-3xl"
-          style={{ background: 'radial-gradient(circle, #D4AF37 0%, transparent 70%)' }}
-        />
 
         <div className="relative max-w-5xl mx-auto">
           <Link
             href="/search"
-            className="inline-flex items-center gap-1.5 text-gold text-[11px] tracking-[0.2em] uppercase hover:text-gold-bright transition-colors mb-6"
+            className="inline-flex items-center gap-1.5 text-gold text-sm font-medium tracking-normal normal-case uppercase hover:text-gold-bright transition-colors mb-6"
           >
             <ArrowLeft size={14} />
             Search
@@ -147,18 +140,18 @@ export default async function PersonPage({ params }: Props) {
             </p>
           )}
 
-          <h1 className="font-serif text-5xl md:text-7xl text-gradient-gold leading-[1.05]">
+          <h1 className="font-serif text-5xl md:text-7xl text-ivory leading-[1.05]">
             {person.name}
           </h1>
 
           {/* Tasteful bio placeholder — no fabricated facts */}
-          <p className="mt-6 text-white/60 text-base md:text-lg font-light max-w-2xl leading-relaxed">
+          <p className="mt-6 text-ivory/70 text-base md:text-lg font-light max-w-2xl leading-relaxed">
             A celebrated figure in the world of ballet and opera, whose work
             continues to grace stages across the globe.
           </p>
 
           <div className="mt-8 flex items-center gap-6">
-            <span className="text-white/55 text-sm">
+            <span className="text-ivory/70 text-sm">
               {total}{' '}
               {total === 1 ? 'production' : 'productions'} in the catalogue
             </span>

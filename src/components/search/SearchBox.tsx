@@ -143,7 +143,7 @@ export default function SearchBox({ size = 'default', initialQuery = '' }: Props
               'bg-white hover:bg-white focus:bg-white',
               'text-ivory placeholder:text-ivory/40',
               'border border-black/[0.12] focus:border-gold/60',
-              'shadow-sm focus:shadow-[0_0_0_2px_rgba(212,175,55,0.25),0_8px_24px_rgba(0,0,0,0.10)]',
+              'shadow-sm focus:shadow-[0_0_0_2px_rgba(160,122,63,0.25),0_8px_24px_rgba(0,0,0,0.10)]',
               'outline-none transition-all duration-300',
               isHero
                 ? 'text-lg pl-14 pr-12 py-5 rounded-glass'

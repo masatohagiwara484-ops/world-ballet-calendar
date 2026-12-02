@@ -24,7 +24,7 @@ const SEEN_KEY = 'wboc_curtain_seen'
 const VELVET_FOLDS =
   'repeating-linear-gradient(90deg,#4d070d 0px,#6f0c16 26px,#8c1320 46px,#a01826 60px,#7a0f1a 80px,#560910 104px,#4d070d 130px)'
 const GOLD_ROPE =
-  'repeating-linear-gradient(135deg,#6e4f12 0,#caa42a 3px,#f4dd86 6px,#caa42a 9px,#6e4f12 12px)'
+  'repeating-linear-gradient(135deg,#6e4f12 0,#A07A3F 3px,#f4dd86 6px,#A07A3F 9px,#6e4f12 12px)'
 const DAMASK =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='180' viewBox='0 0 120 180'%3E%3Cg fill='none' stroke='%23E7C766' stroke-width='1.4' opacity='0.5'%3E%3Cpath d='M60 18c14 10 14 28 0 40-14-12-14-30 0-40z'/%3E%3Cpath d='M60 58c10 6 14 16 14 26 0 14-14 24-14 24s-14-10-14-24c0-10 4-20 14-26z'/%3E%3Ccircle cx='60' cy='118' r='5'/%3E%3Cpath d='M30 90c8 6 8 18 0 26M90 90c-8 6-8 18 0 26'/%3E%3C/g%3E%3C/svg%3E\")"
 
@@ -61,7 +61,7 @@ function CurtainPanel({ side }: { side: 'left' | 'right' }) {
           [inner]: 0,
           width: '12px',
           background: GOLD_ROPE,
-          boxShadow: '0 0 16px rgba(212,175,55,0.55)',
+          boxShadow: '0 0 16px rgba(160,122,63,0.55)',
         }}
       />
     </div>
@@ -229,7 +229,7 @@ export default function CurtainReveal() {
           style={{
             bottom: '-13px',
             height: '16px',
-            background: `repeating-linear-gradient(90deg, transparent 0, transparent 8px, #caa42a 8px, #f4dd86 14px, #caa42a 20px, transparent 20px, transparent 28px)`,
+            background: `repeating-linear-gradient(90deg, transparent 0, transparent 8px, #A07A3F 8px, #f4dd86 14px, #A07A3F 20px, transparent 20px, transparent 28px)`,
             WebkitMaskImage:
               'repeating-radial-gradient(circle at 14px 0, #000 0 7px, transparent 7px 14px)',
             maskImage:
@@ -288,7 +288,7 @@ export default function CurtainReveal() {
         >
           Scroll to find your première
         </span>
-        <span style={{ color: '#D4AF37', animation: 'wboc-bob 1.8s ease-in-out infinite' }}>
+        <span style={{ color: '#A07A3F', animation: 'wboc-bob 1.8s ease-in-out infinite' }}>
           ▾
         </span>
       </div>
@@ -300,8 +300,8 @@ export default function CurtainReveal() {
             width: `${bar * 100}%`,
             height: '100%',
             margin: '0 auto',
-            background: 'linear-gradient(90deg, transparent, #D4AF37 50%, transparent)',
-            boxShadow: '0 0 12px rgba(212,175,55,0.7)',
+            background: 'linear-gradient(90deg, transparent, #A07A3F 50%, transparent)',
+            boxShadow: '0 0 12px rgba(160,122,63,0.7)',
             transition: 'width 0.1s linear',
           }}
         />
@@ -309,7 +309,7 @@ export default function CurtainReveal() {
 
       <style>{`
         @keyframes wboc-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
-        @keyframes wboc-glow{0%,100%{filter:drop-shadow(0 6px 26px rgba(0,0,0,0.5))}50%{filter:drop-shadow(0 6px 34px rgba(212,175,55,0.55))}}
+        @keyframes wboc-glow{0%,100%{filter:drop-shadow(0 6px 26px rgba(0,0,0,0.5))}50%{filter:drop-shadow(0 6px 34px rgba(160,122,63,0.55))}}
       `}</style>
     </div>
   )

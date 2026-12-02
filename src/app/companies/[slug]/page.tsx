@@ -101,7 +101,7 @@ export default async function CompanyPage({ params }: Props) {
         <div
           aria-hidden
           className="absolute -top-24 -right-24 w-[34rem] h-[34rem] rounded-full opacity-40 blur-3xl"
-          style={{ background: 'radial-gradient(circle, rgba(212,175,55,0.30) 0%, transparent 70%)' }}
+          style={{ background: 'radial-gradient(circle, rgba(160,122,63,0.30) 0%, transparent 70%)' }}
         />
 
         <div className="relative max-w-5xl mx-auto">

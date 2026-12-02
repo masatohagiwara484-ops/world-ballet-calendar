@@ -14,43 +14,44 @@ html.wboc-curtain-done #curtain-overlay {
 }
 
 /* =========================================================================
-   White Gradient Luxury — base system
-   Warm whites + champagne gold + jewel accents, in a soft "frosted glass on
-   paper" language. Bright, gallery-lit, highly readable.
+   Printed Programme — base system (2026-12 redesign)
+   Warm paper, black ink, a velvet accent and brass hairlines. Flat print
+   surfaces: rules and small radii instead of glass, blur and glow.
    ========================================================================= */
 
 :root {
-  --font-sans: var(--font-sans, 'Manrope', sans-serif);
-  --font-serif: var(--font-serif, 'Cormorant Garamond', serif);
+  /* Surfaces (paper) */
+  --surface-base: #F3EEE6;
+  --surface-elevated: #FBF8F3;
+  --surface-raised: #F7F2EA;
+  --surface-deep: #EAE3D7;
 
-  /* Surfaces (warm white) */
-  --surface-base: #FAFAF8;
-  --surface-elevated: #FFFFFF;
-  --surface-raised: #FAF8F5;
-  --surface-deep: #F1ECE4;
+  /* Accent: velvet (text, buttons, links) + brass (rules, marks) */
+  --velvet: #6E1E2B;
+  --velvet-bright: #86283A;
+  --velvet-pale: #F1E4E1;
+  --brass: #A07A3F;
 
-  /* Gold */
-  --gold: #D4AF37;
-  --gold-bright: #E8C96A;
-  --gold-pale: #FBF4DF;
-  --gold-deep: #A8842A;
+  /* Back-compat names used by older inline styles */
+  --gold: #6E1E2B;
+  --gold-bright: #86283A;
+  --gold-pale: #F1E4E1;
+  --gold-deep: #6E1E2B;
 
-  /* Ink text */
-  --ink: #1A1A1A;
-  --ink-secondary: rgba(26, 26, 26, 0.62);
-  --ink-tertiary: rgba(26, 26, 26, 0.42);
+  /* Ink */
+  --ink: #191714;
+  --ink-secondary: rgba(25, 23, 20, 0.74);
+  --ink-tertiary: rgba(25, 23, 20, 0.58);
 
-  /* Jewel accent washes */
-  --wine: #4A1F2E;
   --midnight: #1B2A4A;
   --forest: #1A3A2E;
 
-  /* Glass recipe (frosted white on paper) */
-  --glass-bg: rgba(255, 255, 255, 0.62);
-  --glass-bg-hover: rgba(255, 255, 255, 0.82);
-  --glass-border: rgba(26, 22, 15, 0.09);
-  --glass-border-gold: rgba(212, 175, 55, 0.45);
-  --hairline: rgba(26, 22, 15, 0.10);
+  /* Print surface recipe */
+  --glass-bg: #FBF8F3;
+  --glass-bg-hover: #FFFFFF;
+  --glass-border: rgba(25, 23, 20, 0.16);
+  --glass-border-gold: rgba(25, 23, 20, 0.45);
+  --hairline: rgba(25, 23, 20, 0.16);
 }
 
 html {
@@ -62,172 +63,78 @@ body {
   position: relative;
   min-height: 100vh;
   color: var(--ink);
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   background-color: var(--surface-base);
-  /* Soft warm-white gradient field with faint champagne + jewel auras. */
-  background-image:
-    radial-gradient(ellipse 80% 50% at 78% -5%, rgba(212, 175, 55, 0.10) 0%, rgba(255, 255, 255, 0) 55%),
-    radial-gradient(ellipse 70% 60% at 8% 10%, rgba(27, 42, 74, 0.05) 0%, rgba(255, 255, 255, 0) 55%),
-    radial-gradient(ellipse 90% 70% at 50% 112%, rgba(74, 31, 46, 0.05) 0%, rgba(255, 255, 255, 0) 60%),
-    linear-gradient(180deg, #FFFFFF 0%, #FAF6F0 100%);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
-}
-
-/* Whisper-fine paper grain for richness. */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.018;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 ::selection {
-  background-color: rgba(212, 175, 55, 0.28);
+  background-color: rgba(110, 30, 43, 0.18);
   color: var(--ink);
 }
 
 *:focus-visible {
-  outline: 2px solid var(--gold-deep);
+  outline: 2px solid var(--velvet);
   outline-offset: 2px;
   border-radius: 2px;
 }
 
-::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--surface-deep);
-}
-
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: var(--surface-deep); }
 ::-webkit-scrollbar-thumb {
-  background: rgba(212, 175, 55, 0.55);
+  background: rgba(25, 23, 20, 0.35);
   border-radius: 5px;
   border: 2px solid var(--surface-deep);
 }
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(168, 132, 42, 0.75);
-}
-
-/* =========================================================================
-   Component utilities — Frosted Glass (light)
-   ========================================================================= */
+::-webkit-scrollbar-thumb:hover { background: rgba(25, 23, 20, 0.55); }
 
 @layer components {
-  /* Static glass surface */
+  /* Print panel (was frosted glass) — same class names, flat surface */
   .glass-panel {
     position: relative;
     background-color: var(--glass-bg);
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid var(--glass-border);
-    border-radius: 20px;
-    box-shadow:
-      0 16px 48px rgba(26, 22, 15, 0.10),
-      inset 0 1px 0 rgba(255, 255, 255, 0.90);
+    border-radius: 6px;
   }
 
-  /* Interactive glass card — hover lift + gold-tinted border */
   .glass-card {
     position: relative;
     background-color: var(--glass-bg);
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid var(--glass-border);
-    border-radius: 20px;
-    box-shadow:
-      0 16px 48px rgba(26, 22, 15, 0.10),
-      inset 0 1px 0 rgba(255, 255, 255, 0.90);
-    transition:
-      background-color 400ms ease,
-      border-color 400ms ease,
-      box-shadow 400ms ease,
-      transform 400ms ease;
+    border-radius: 6px;
+    transition: border-color 300ms ease, background-color 300ms ease;
   }
-
   .glass-card:hover {
     background-color: var(--glass-bg-hover);
     border-color: var(--glass-border-gold);
-    transform: translateY(-2px);
-    box-shadow:
-      0 24px 64px rgba(26, 22, 15, 0.14),
-      0 0 0 1px rgba(212, 175, 55, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.95);
   }
 
-  /* Compact glass pill (nav, chips, toggles) */
   .glass-pill {
     background-color: var(--glass-bg);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
     border: 1px solid var(--glass-border);
     border-radius: 9999px;
-    box-shadow:
-      0 8px 28px rgba(26, 22, 15, 0.08),
-      inset 0 1px 0 rgba(255, 255, 255, 0.85);
   }
 
-  /* Specular top-edge highlight (overlay element, absolutely positioned) */
-  .specular {
-    position: relative;
-  }
-  .specular::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(
-      to bottom,
-      rgba(255, 255, 255, 0.95) 0%,
-      rgba(255, 255, 255, 0.30) 18%,
-      rgba(255, 255, 255, 0) 50%
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-  }
+  /* Former specular highlight — a no-op on print surfaces */
+  .specular { position: relative; }
 
-  /* Champagne gradient text for hero headlines (deepened for white bg) */
+  /* Headline accent: solid velvet (gradients retired) */
   .text-gradient-gold {
-    background: linear-gradient(135deg, #C9A227 0%, #E8C96A 45%, #A8842A 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
+    color: var(--velvet);
   }
 
-  /* Gold emphasis glow utility */
-  .glow-gold {
-    box-shadow: 0 0 40px rgba(212, 175, 55, 0.20);
-  }
+  .glow-gold { box-shadow: none; }
 
-  /* Hairline divider */
-  .hairline {
-    border-color: var(--hairline);
-  }
+  .hairline { border-color: var(--hairline); }
 
-  /* Standalone film-grain overlay (for sections that opt in) */
-  .noise-overlay {
-    position: relative;
-  }
-  .noise-overlay::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    opacity: 0.018;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n2'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n2)'/%3E%3C/svg%3E");
+  .noise-overlay { position: relative; }
+
+  /* Small-caps label used for eyebrows across the site */
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--velvet);
   }
 }
 
@@ -416,8 +323,8 @@ body > * {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: radial-gradient(circle at 35% 30%, #F0D77E 0%, #D4AF37 55%, #A8842A 100%);
-  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.22), 0 2px 6px rgba(0, 0, 0, 0.5);
+  background: #6E1E2B;
+  box-shadow: 0 0 0 3px rgba(243, 238, 230, 0.9), 0 2px 6px rgba(0, 0, 0, 0.35);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .leaflet-marker-icon:hover .venue-pin-dot {
@@ -467,12 +374,12 @@ body > * {
   pointer-events: none;
   background: linear-gradient(
     115deg,
-    rgba(212, 175, 55, 0.14) 0%,
+    rgba(160, 122, 63, 0.14) 0%,
     rgba(120, 196, 255, 0.13) 18%,
     rgba(199, 146, 255, 0.14) 36%,
     rgba(255, 158, 200, 0.13) 54%,
     rgba(142, 231, 196, 0.13) 72%,
-    rgba(212, 175, 55, 0.14) 100%
+    rgba(160, 122, 63, 0.14) 100%
   );
   background-size: 220% 220%;
   animation: holo-drift 16s linear infinite;
@@ -496,11 +403,11 @@ body > * {
   pointer-events: none;
   background: linear-gradient(
     115deg,
-    rgba(212, 175, 55, 0.75),
+    rgba(160, 122, 63, 0.75),
     rgba(120, 196, 255, 0.65),
     rgba(199, 146, 255, 0.70),
     rgba(255, 158, 200, 0.65),
-    rgba(212, 175, 55, 0.75)
+    rgba(160, 122, 63, 0.75)
   );
   background-size: 220% 220%;
   animation: holo-drift 16s linear infinite;
@@ -523,7 +430,7 @@ body > * {
 .lucid-cell-active {
   background-image: linear-gradient(
     135deg,
-    rgba(212, 175, 55, 0.16),
+    rgba(160, 122, 63, 0.16),
     rgba(199, 146, 255, 0.14),
     rgba(120, 196, 255, 0.14)
   );

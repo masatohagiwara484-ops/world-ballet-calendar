@@ -28,7 +28,7 @@ export const OG_CONTENT_TYPE = 'image/png'
 const SERIF_FAMILY = 'Playfair Display'
 
 const INK = '#0B0B0D'
-const GOLD = '#D4AF37'
+const GOLD = '#A07A3F'
 const GOLD_SOFT = '#C9A84C'
 const CREAM = '#F5F0E6'
 const CREAM_DIM = 'rgba(245,240,230,0.62)'
@@ -116,7 +116,7 @@ export async function renderOgCard(opts: OgCardOptions): Promise<ImageResponse> 
             width: 520,
             height: 520,
             borderRadius: 520,
-            background: 'radial-gradient(circle, rgba(212,175,55,0.22) 0%, rgba(11,11,13,0) 70%)',
+            background: 'radial-gradient(circle, rgba(160,122,63,0.22) 0%, rgba(11,11,13,0) 70%)',
             display: 'flex',
           }}
         />
@@ -249,7 +249,7 @@ export async function renderWeekCard(opts: {
             width: 720,
             height: 720,
             borderRadius: 720,
-            background: 'radial-gradient(circle, rgba(212,175,55,0.20) 0%, rgba(11,11,13,0) 70%)',
+            background: 'radial-gradient(circle, rgba(160,122,63,0.20) 0%, rgba(11,11,13,0) 70%)',
             display: 'flex',
           }}
         />

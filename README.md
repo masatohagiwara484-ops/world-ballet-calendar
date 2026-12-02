@@ -120,7 +120,7 @@ Every PR runs CI (`.github/workflows/ci.yml`): lint → `validate:data` →
 | [`CLAUDE.md`](./CLAUDE.md) | Constitution: owner priority, Brand Charter, agents, immutable rules |
 | [`docs/ROADMAP.md`](./docs/ROADMAP.md) | **The single execution plan** — backlog, status, priorities |
 | [`docs/README.md`](./docs/README.md) | Index of all current operational docs |
-| [`docs/DESIGN_SYSTEM.md`](./docs/DESIGN_SYSTEM.md) | White Gradient Luxury tokens, typography, motion |
+| [`docs/DESIGN_SYSTEM.md`](./docs/DESIGN_SYSTEM.md) | Printed Programme tokens, typography, navigation |
 
 ---
 

@@ -14,7 +14,7 @@ export default function Error({
         <p
           className="mb-5"
           style={{
-            color: '#A8842A',
+            color: '#6E1E2B',
             fontSize: '11px',
             letterSpacing: '0.4em',
             textTransform: 'uppercase',
@@ -32,7 +32,7 @@ export default function Error({
           onClick={() => reset()}
           className="px-8 py-3 rounded-full text-sm tracking-widest uppercase font-medium transition-all duration-300 hover:shadow-glow-gold"
           style={{
-            background: 'linear-gradient(135deg, #E8C96A 0%, #D4AF37 50%, #B8912E 100%)',
+            background: 'linear-gradient(135deg, #B8955A 0%, #A07A3F 50%, #8A6A35 100%)',
             color: '#FAFAF8',
           }}
         >

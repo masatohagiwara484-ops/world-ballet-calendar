@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { getPerformances } from '@/lib/data'
 import { formatRange } from '@/components/shared/format'
-import { gradientFor, KIND_LABEL, bookingUrl, ticketTarget, creditLine } from '@/components/shared/design'
+import { KIND_LABEL, bookingUrl, ticketTarget, creditLine } from '@/components/shared/design'
 import { PlanYourTrip } from '@/components/shared/PlanYourTrip'
 import AddToCalendar from '@/components/shared/AddToCalendar'
 import VerifiedDates from '@/components/shared/VerifiedDates'
@@ -71,40 +71,35 @@ export default async function PerformancePage({ params }: Props) {
       {/* Gradient hero */}
       <section
         className="relative pt-36 pb-20 px-6 md:px-10 overflow-hidden"
-        style={{ background: gradientFor(p.company.slug) }}
+        style={{ background: "var(--surface-base)", borderBottom: "1px solid var(--ink)" }}
       >
-        <div
-          aria-hidden
-          className="absolute -top-24 -right-24 w-[34rem] h-[34rem] rounded-full opacity-20 blur-3xl"
-          style={{ background: 'radial-gradient(circle, #D4AF37 0%, transparent 70%)' }}
-        />
         <div className="relative max-w-4xl mx-auto">
           <Link
             href={`/companies/${p.company.slug}`}
-            className="inline-flex items-center gap-1.5 text-gold text-[11px] tracking-[0.2em] uppercase hover:text-gold-bright transition-colors mb-6"
+            className="inline-flex items-center gap-1.5 text-gold text-sm font-medium tracking-normal normal-case uppercase hover:text-gold-bright transition-colors mb-6"
           >
             <ArrowLeft size={14} />
             {p.company.name}
           </Link>
-          <p className="text-gold text-[11px] tracking-[0.34em] uppercase mb-4">
+          <p className="text-gold text-xs font-semibold tracking-[0.12em] uppercase mb-4">
             {KIND_LABEL[p.kind]} · {p.company.country}
           </p>
-          <h1 className="font-serif text-5xl md:text-7xl text-gradient-gold leading-[1.05]">
+          <h1 className="font-serif text-5xl md:text-7xl text-ivory leading-[1.05]">
             {p.title}
           </h1>
           {p.title_original && p.title_original !== p.title && (
-            <p className="mt-3 text-white/60 text-lg font-light italic">
+            <p className="mt-3 text-ivory/70 text-lg font-light italic">
               {p.title_original}
             </p>
           )}
-          <p className="mt-7 text-white/85 text-lg font-medium">
+          <p className="mt-7 text-ivory/85 text-lg font-medium">
             {formatRange(p.start_date, p.end_date)}
           </p>
           {venue && (
-            <p className="mt-2 text-white/65 text-sm">{venue}</p>
+            <p className="mt-2 text-ivory/70 text-sm">{venue}</p>
           )}
           {creditLine(p) && (
-            <p className="mt-4 text-white/50 text-sm tracking-wide">{creditLine(p)}</p>
+            <p className="mt-4 text-ivory/70 text-sm tracking-wide">{creditLine(p)}</p>
           )}
           {p.price_range && (
             <p className="mt-3 text-gold text-sm font-medium">{p.price_range}</p>
@@ -120,7 +115,7 @@ export default async function PerformancePage({ params }: Props) {
                 href={tt.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-gold text-[#111] font-semibold text-xs tracking-[0.22em] uppercase hover:bg-gold-bright hover:shadow-glow-gold-strong transition-all"
+                className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-gold text-stage font-semibold text-xs tracking-[0.22em] uppercase hover:bg-gold-bright hover:shadow-glow-gold-strong transition-all"
               >
                 {tt.isBoxOffice ? 'Visit box office' : 'Book tickets'}
                 <ExternalLink size={14} />

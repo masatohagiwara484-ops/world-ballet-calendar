@@ -33,3 +33,9 @@ export function formatMonthYear(iso: string): string {
   const d = safeParse(iso)
   return d ? format(d, 'MMMM yyyy') : iso
 }
+
+/** "4 Dec" — a short date for tables and compact rows (year omitted). */
+export function formatShortDate(iso: string): string {
+  const d = safeParse(iso)
+  return d ? format(d, 'd MMM') : iso
+}

@@ -18,27 +18,15 @@ export default function SearchHero() {
   return (
     <section
       aria-label="Search the world's stages"
-      className="relative min-h-[82vh] flex flex-col items-center justify-center px-6 py-28 overflow-hidden"
-      style={{ background: 'linear-gradient(135deg, #FFFFFF 0%, #F5F0EA 100%)' }}
+      className="relative flex flex-col items-center justify-center px-4 pt-32 pb-16 md:pt-40 md:pb-24 border-b border-ivory"
+
     >
-      {/* Ambient aura layers — light jewel washes on white */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-0"
-        style={{
-          background: [
-            'radial-gradient(ellipse 70% 55% at 50% 0%, rgba(212,175,55,0.09) 0%, transparent 65%)',
-            'radial-gradient(ellipse 80% 60% at 0% 80%, rgba(74,31,46,0.07) 0%, transparent 60%)',
-            'radial-gradient(ellipse 60% 50% at 100% 85%, rgba(27,42,74,0.08) 0%, transparent 55%)',
-          ].join(', '),
-        }}
-      />
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-3xl mx-auto text-center">
         {/* Eyebrow */}
         <p
-          className="text-gold-deep text-[11px] tracking-[0.4em] uppercase mb-7 animate-fade-in-up"
+          className="eyebrow mb-6 animate-fade-in-up"
           style={{ animationDelay: '0ms' }}
         >
           premi&egrave;re &middot; ballet &amp; opera
@@ -49,7 +37,7 @@ export default function SearchHero() {
           className="leading-[1.05] mb-6 animate-fade-in-up"
           style={{ animationDelay: '80ms' }}
         >
-          <SparkleHeadline className="font-seasons text-[5.4rem] sm:text-[6.75rem] md:text-[8.1rem] leading-[1.05]">
+          <SparkleHeadline className="font-serif text-[3.6rem] sm:text-[5.5rem] md:text-[7rem] leading-[0.98] tracking-[-0.01em]">
             The world&rsquo;s
             <br />
             great stages.
@@ -61,14 +49,14 @@ export default function SearchHero() {
           className="mb-5 animate-fade-in-up"
           style={{ animationDelay: '140ms' }}
         >
-          <GlowText className="font-seasons text-[2.25rem] sm:text-[2.7rem] text-ivory/80 italic">
+          <GlowText className="font-serif italic text-[1.9rem] sm:text-[2.4rem] text-gold">
             Worth the journey.
           </GlowText>
         </p>
 
         {/* Subhead — The Seasons font (Italiana), 1.3× scale */}
         <p
-          className="font-seasons text-ivory/65 text-[1.3rem] sm:text-[1.4625rem] leading-snug mb-10 animate-fade-in-up"
+          className="text-ivory/80 text-[17px] sm:text-lg leading-relaxed max-w-xl mx-auto mb-9 animate-fade-in-up"
           style={{ animationDelay: '200ms' }}
         >
           Type a work, an artist, a company, or a city — and find the performances worth travelling for.
@@ -94,7 +82,7 @@ export default function SearchHero() {
             <Link
               key={chip.href}
               href={chip.href}
-              className="glass-pill px-4 py-2 text-[11px] tracking-[0.22em] uppercase text-ivory/60 hover:text-gold-deep hover:border-gold/40 transition-all duration-300"
+              className="h-10 px-4 inline-flex items-center rounded-full border border-[rgba(25,23,20,0.3)] text-sm text-ivory/85 hover:border-ivory hover:text-gold transition-colors"
             >
               {chip.label}
             </Link>
