@@ -46,7 +46,7 @@ export default function GradientArt({
       {/* Soft gold glow */}
       <div
         className="absolute -top-1/3 -right-1/4 w-2/3 h-2/3 rounded-full opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #D4AF37 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, #A07A3F 0%, transparent 70%)' }}
       />
       {badge && (
         <span className="absolute top-4 left-4 text-[9px] tracking-[0.32em] uppercase text-white/55 z-10">

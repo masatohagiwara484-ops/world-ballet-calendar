@@ -4,7 +4,6 @@ import type { Metadata } from 'next'
 import { ArrowLeft } from 'lucide-react'
 import { buildGraph, buildGraphAsync } from '@/lib/graph'
 import { searchAsync } from '@/lib/search'
-import { gradientFor } from '@/components/shared/design'
 import EntityPerformanceRow from '@/components/entity/EntityPerformanceRow'
 import FollowButton from '@/components/audience/FollowButton'
 import type { SearchResultItem } from '@/lib/types'
@@ -66,7 +65,6 @@ export default async function WorkPage({ params }: Props) {
   }
   const years = [...byYear.keys()].sort()
 
-  const gradient = gradientFor(params.slug)
 
   // JSON-LD
   const jsonLd: Record<string, unknown>[] = [
@@ -116,19 +114,14 @@ export default async function WorkPage({ params }: Props) {
       {/* Gradient hero */}
       <section
         className="relative pt-36 pb-24 px-6 md:px-10 overflow-hidden"
-        style={{ background: gradient }}
+        style={{ background: "var(--surface-base)", borderBottom: "1px solid var(--ink)" }}
       >
         {/* Gold aura */}
-        <div
-          aria-hidden
-          className="absolute -top-24 -right-24 w-[34rem] h-[34rem] rounded-full opacity-20 blur-3xl"
-          style={{ background: 'radial-gradient(circle, #D4AF37 0%, transparent 70%)' }}
-        />
 
         <div className="relative max-w-5xl mx-auto">
           <Link
             href="/search"
-            className="inline-flex items-center gap-1.5 text-gold text-[11px] tracking-[0.2em] uppercase hover:text-gold-bright transition-colors mb-6"
+            className="inline-flex items-center gap-1.5 text-gold text-sm font-medium tracking-normal normal-case uppercase hover:text-gold-bright transition-colors mb-6"
           >
             <ArrowLeft size={14} />
             All works
@@ -137,7 +130,7 @@ export default async function WorkPage({ params }: Props) {
           <p className="text-gold text-[11px] tracking-[0.4em] uppercase mb-5">
             {kindLabel(work.kind)}
             {composer && (
-              <span className="text-white/50">
+              <span className="text-ivory/70">
                 {' '}·{' '}
                 <Link
                   href={`/people/${composer.slug}`}
@@ -149,17 +142,17 @@ export default async function WorkPage({ params }: Props) {
             )}
           </p>
 
-          <h1 className="font-serif text-5xl md:text-7xl text-gradient-gold leading-[1.05]">
+          <h1 className="font-serif text-5xl md:text-7xl text-ivory leading-[1.05]">
             {work.title}
           </h1>
           {work.title_original && work.title_original !== work.title && (
-            <p className="mt-3 text-white/55 text-lg font-light italic">
+            <p className="mt-3 text-ivory/70 text-lg font-light italic">
               {work.title_original}
             </p>
           )}
 
           <div className="mt-10 flex items-center gap-6">
-            <span className="text-white/60 text-sm">
+            <span className="text-ivory/70 text-sm">
               {total}{' '}
               {total === 1 ? 'production worldwide' : 'productions worldwide'}
             </span>

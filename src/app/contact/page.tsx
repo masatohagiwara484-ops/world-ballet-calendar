@@ -51,7 +51,7 @@ const REASONS = [
     body:
       'A house we should be covering, something that did not work, or a note about a performance you travelled for. We read everything, and the roster grows from what people ask for.',
     subject: 'Hello from a reader',
-    accent: '#A8842A',
+    accent: '#6E1E2B',
   },
 ]
 
@@ -67,7 +67,7 @@ export default function ContactPage() {
           <p
             className="mb-5"
             style={{
-              color: '#A8842A',
+              color: '#6E1E2B',
               fontSize: '15px',
               letterSpacing: '0.4em',
               textTransform: 'uppercase',
@@ -106,7 +106,7 @@ export default function ContactPage() {
                 <p
                   className="mb-3"
                   style={{
-                    color: '#A8842A',
+                    color: '#6E1E2B',
                     fontSize: '15px',
                     letterSpacing: '0.4em',
                     textTransform: 'uppercase',

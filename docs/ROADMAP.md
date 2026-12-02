@@ -8,7 +8,7 @@
 > **This is the current, canonical plan.** Older docs are background only and are
 > superseded here on conflict.
 
-Last updated: 2026-11-24
+Last updated: 2026-12-02
 
 ---
 
@@ -70,7 +70,7 @@ sequencing further down:
 |---|----------|--------|---------------|
 | P1 | **Fresh data** | 🟡 | New loop: a Claude session on the owner's Mac crawls, repairs broken sources by reading the official site in Chrome, verifies, and asks once before publishing. Protocol: `.claude/skills/season-refresh`. **Blocked on a session running on the Mac** — cloud containers cannot reach the houses or Supabase. |
 | P2 | **Mobile layout** | 🟡 | 2026-11-24 audit at 390px, 16 routes: fixed search results squeezed beside the Filters button, the contact button overflowing, the calendar opening on a finished month, ended runs listed first in search, doubled `— première` titles, and Japanese-titled works collapsing into one `/works/` page. Remaining: a real-device pass (S4). |
-| P3 | **UI/UX review** | ⬜ | Decided together with the owner — proposals first, no unilateral redesign. |
+| P3 | **UI/UX review** | 🟡 | 2026-12-02: owner chose design **C** (The Printed Programme) with the function of **B** from three prototypes. Shipped step 1: new palette/fonts site-wide, four-item masthead with search, Cities+Trips merged into one city travel hub (date window → what's on → dated partner links + sticky hotels bar), `/trips` redirects, globe removed. Next, in order: unified performance list item (task 3), performance page (4), home (5), calendar (6), companies (7). |
 | P4 | **Affiliate sign-ups** | ⬜ | = M6. GetYourGuide already earns; the other five ids are missing. Prefer one network that carries several brands over five applications. Owner applies (payout account). |
 | P5 | **Hands-off operations** | ⬜ | Weekly scheduled refresh (P1 loop) + weekly social pack (P6), each ending in one owner approval. Replaces the launchd plan (ingestion phases 1–4 below). |
 | P6 | **Instagram** | ⬜ | Account exists. Everything generated — images from the repo's own renderer (1080×1350, brand tokens) plus caption/hashtags/alt text; the owner's only manual step is posting. Playbook: `docs/features/instagram-social-playbook.md`. |

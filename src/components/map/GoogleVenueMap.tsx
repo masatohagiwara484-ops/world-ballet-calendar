@@ -36,8 +36,8 @@ const GOLD_PIN =
   'data:image/svg+xml,' +
   encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
-      <circle cx="11" cy="11" r="6.5" fill="#D4AF37" stroke="#FFFFFF" stroke-width="1.6"/>
-      <circle cx="11" cy="11" r="10" fill="none" stroke="#D4AF37" stroke-opacity="0.35" stroke-width="1.2"/>
+      <circle cx="11" cy="11" r="6.5" fill="#A07A3F" stroke="#FFFFFF" stroke-width="1.6"/>
+      <circle cx="11" cy="11" r="10" fill="none" stroke="#A07A3F" stroke-opacity="0.35" stroke-width="1.2"/>
     </svg>`
   )
 
@@ -143,12 +143,12 @@ export default function GoogleVenueMap({
                     {open.venue}
                   </span>
                 )}
-                <span style={{ display: 'block', fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#A8842A', marginTop: 4 }}>
+                <span style={{ display: 'block', fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#6E1E2B', marginTop: 4 }}>
                   {open.city} · {open.country}
                 </span>
                 <a
                   href={`/companies/${open.slug}`}
-                  style={{ display: 'inline-block', marginTop: 8, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#A8842A', textDecoration: 'underline' }}
+                  style={{ display: 'inline-block', marginTop: 8, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#6E1E2B', textDecoration: 'underline' }}
                 >
                   View house →
                 </a>

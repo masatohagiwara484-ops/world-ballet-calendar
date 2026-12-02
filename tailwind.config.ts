@@ -1,17 +1,18 @@
 import type { Config } from "tailwindcss";
 
 /**
- * White Gradient Luxury — design tokens.
- * A bright, gallery-lit luxury palette (warm whites + champagne gold + jewel
- * accents) executed in a soft "frosted glass on paper" language.
+ * Printed Programme — design tokens (2026-12 redesign).
+ * Warm paper, black ink, one velvet accent and a brass hairline — the look of a
+ * printed opera programme. Flat print surfaces: hairline rules, small radii,
+ * no glass blur, no glow.
  *
- * IMPORTANT — semantic remap for a clean light migration:
- *   `stage.*`  → warm WHITE surfaces  (so `bg-stage*` reads light)
- *   `ivory.*`  → dark INK text        (so `text-ivory*` reads as readable ink)
- *   `gold.*`   → champagne accents    (+ `gold.deep` for text-on-white contrast)
- * Existing components keep their class names but render correctly on white.
+ * Semantic names are kept so existing components re-skin without edits:
+ *   `stage.*` → paper surfaces       (`bg-stage*` reads as paper)
+ *   `ivory.*` → ink text             (`text-ivory*` reads as ink)
+ *   `gold.*`  → the VELVET accent    (buttons, links, small labels — 9:1 on paper)
+ *   `brass`   → decorative rules and marks only (never small text)
  *
- * Fonts: --font-serif = Cormorant Garamond (display) / --font-sans = Manrope (UI).
+ * Fonts: --font-serif = Bodoni Moda (display, optical sizes) / --font-sans = Inter (UI).
  */
 const config: Config = {
   content: [
@@ -26,68 +27,72 @@ const config: Config = {
         serif: ["var(--font-serif)", "ui-serif", "Georgia", "serif"],
         display: ["var(--font-serif)", "ui-serif", "Georgia", "serif"],
         // "The Seasons" substitute (Italiana) — hero headline/tagline + footer brand text only.
-        seasons: ["var(--font-seasons)", "ui-serif", "Georgia", "serif"],
+        seasons: ["var(--font-serif)", "ui-serif", "Georgia", "serif"],
         // "Warbler" substitute (Fraunces) — company name + description text only.
-        warbler: ["var(--font-warbler)", "ui-serif", "Georgia", "serif"],
+        warbler: ["var(--font-serif)", "ui-serif", "Georgia", "serif"],
         // Footer brand serif (Playfair Display) — weighted elegant serif.
-        playfair: ["var(--font-playfair)", "ui-serif", "Georgia", "serif"],
+        playfair: ["var(--font-serif)", "ui-serif", "Georgia", "serif"],
       },
       colors: {
-        // Stage — warm whites (remapped: backgrounds now read light)
+        // Stage — paper surfaces
         stage: {
-          DEFAULT: "#FAFAF8",
-          base: "#FAFAF8",
-          elevated: "#FFFFFF",
-          raised: "#FAF8F5",
-          deep: "#F1ECE4",
+          DEFAULT: "#F3EEE6",
+          base: "#F3EEE6",
+          elevated: "#FBF8F3",
+          raised: "#F7F2EA",
+          deep: "#EAE3D7",
         },
-        // Champagne gold
+        // "gold" is now the VELVET accent family (names kept for back-compat)
         gold: {
-          DEFAULT: "#D4AF37",
-          primary: "#D4AF37",
-          bright: "#E8C96A",
-          pale: "#FBF4DF",
-          muted: "#B89B52",
-          deep: "#A8842A", // accessible gold for small text on white
-          ink: "#8A6D1A",
+          DEFAULT: "#6E1E2B",
+          primary: "#6E1E2B",
+          bright: "#86283A",
+          pale: "#F1E4E1",
+          muted: "#A07A3F",
+          deep: "#6E1E2B",
+          ink: "#561722",
         },
-        // Ink text family (remapped from "ivory" → dark, so text-ivory reads)
+        velvet: {
+          DEFAULT: "#6E1E2B",
+          bright: "#86283A",
+          pale: "#F1E4E1",
+        },
+        // Brass — decorative rules, marks and pins only (not for small text)
+        brass: "#A07A3F",
+        // Ink text family
         ivory: {
-          DEFAULT: "#1A1A1A",
-          primary: "#1A1A1A",
-          secondary: "rgba(26,26,26,0.62)",
-          tertiary: "rgba(26,26,26,0.42)",
+          DEFAULT: "#191714",
+          primary: "#191714",
+          secondary: "rgba(25,23,20,0.74)",
+          tertiary: "rgba(25,23,20,0.58)",
         },
-        // Jewel accent washes
-        wine: "#4A1F2E",
+        // Jewel accents (kept for kind tags and company palettes)
+        wine: "#6E1E2B",
         midnight: "#1B2A4A",
         navy: "#1B2A4A",
         forest: "#1A3A2E",
         plum: "#2D1B4E",
 
         // Back-compat aliases (old token names still referenced in some pages)
-        background: "#FAFAF8",
-        surface: "#FFFFFF",
-        "surface-alt": "#FAF8F5",
-        line: "rgba(26,22,15,0.10)",
+        background: "#F3EEE6",
+        surface: "#FBF8F3",
+        "surface-alt": "#F7F2EA",
+        line: "rgba(25,23,20,0.16)",
         text: {
-          primary: "#1A1A1A",
-          secondary: "rgba(26,26,26,0.62)",
-          tertiary: "rgba(26,26,26,0.42)",
+          primary: "#191714",
+          secondary: "rgba(25,23,20,0.74)",
+          tertiary: "rgba(25,23,20,0.58)",
         },
       },
       boxShadow: {
-        // Soft "frosted glass on paper" — light, diffuse shadow + white top edge
-        glass:
-          "0 16px 48px rgba(26,22,15,0.10), inset 0 1px 0 rgba(255,255,255,0.90)",
-        "glass-hover":
-          "0 24px 64px rgba(26,22,15,0.14), 0 0 0 1px rgba(212,175,55,0.30), inset 0 1px 0 rgba(255,255,255,0.95)",
-        "glow-gold": "0 0 40px rgba(212,175,55,0.20)",
-        "glow-gold-strong": "0 0 56px rgba(212,175,55,0.32)",
-        card: "0 12px 40px rgba(26,22,15,0.08), inset 0 1px 0 rgba(255,255,255,0.85)",
-        "card-hover":
-          "0 22px 60px rgba(26,22,15,0.13), inset 0 1px 0 rgba(255,255,255,0.95)",
-        "gold-glow": "0 0 40px rgba(212,175,55,0.20)",
+        // Print surfaces: a hairline, not a floating shadow
+        glass: "0 0 0 1px rgba(25,23,20,0.14)",
+        "glass-hover": "0 0 0 1px rgba(25,23,20,0.45)",
+        "glow-gold": "none",
+        "glow-gold-strong": "none",
+        card: "0 0 0 1px rgba(25,23,20,0.14)",
+        "card-hover": "0 0 0 1px rgba(25,23,20,0.45)",
+        "gold-glow": "none",
       },
       backdropBlur: {
         glass: "20px",
@@ -97,17 +102,14 @@ const config: Config = {
         glass: "1.4",
       },
       borderRadius: {
-        glass: "20px",
-        "glass-lg": "24px",
-        "glass-sm": "16px",
+        glass: "6px",
+        "glass-lg": "8px",
+        "glass-sm": "4px",
       },
       backgroundImage: {
-        "gradient-gold":
-          "linear-gradient(135deg, #E8C96A 0%, #D4AF37 50%, #B8912E 100%)",
-        "gradient-warm":
-          "linear-gradient(135deg, #FFFFFF 0%, #F5F0EA 100%)",
-        "gradient-hero":
-          "radial-gradient(ellipse 80% 50% at 50% -10%, rgba(212,175,55,0.12) 0%, rgba(255,255,255,0) 60%), linear-gradient(180deg, #FFFFFF 0%, #FAF6F0 100%)",
+        "gradient-gold": "linear-gradient(135deg, #6E1E2B 0%, #6E1E2B 100%)",
+        "gradient-warm": "linear-gradient(180deg, #F3EEE6 0%, #F3EEE6 100%)",
+        "gradient-hero": "linear-gradient(180deg, #F3EEE6 0%, #F3EEE6 100%)",
       },
       keyframes: {
         fadeInUp: {

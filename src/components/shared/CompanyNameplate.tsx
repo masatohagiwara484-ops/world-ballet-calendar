@@ -31,7 +31,7 @@ export default function CompanyNameplate({
       <div
         aria-hidden
         className="absolute -top-1/3 -right-1/4 w-2/3 h-2/3 rounded-full opacity-30 blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(212,175,55,0.35) 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, rgba(160,122,63,0.35) 0%, transparent 70%)' }}
       />
 
       {/* Discipline badge */}

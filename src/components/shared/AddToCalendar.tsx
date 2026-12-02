@@ -63,7 +63,7 @@ export default function AddToCalendar({ event }: { event: CalendarEvent }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="inline-flex items-center gap-2 px-7 py-4 rounded-full border border-white/35 text-white text-xs tracking-[0.22em] uppercase font-semibold hover:border-gold hover:text-gold transition-colors"
+        className="inline-flex items-center gap-2 px-7 py-4 rounded-full border border-ivory text-ivory text-xs tracking-[0.22em] uppercase font-semibold hover:border-gold hover:text-gold transition-colors"
       >
         {saved ? <Check size={14} /> : <CalendarPlus size={14} />}
         {saved ? 'Added' : 'Add to calendar'}

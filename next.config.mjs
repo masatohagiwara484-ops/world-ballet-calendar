@@ -19,6 +19,14 @@ const nextConfig = {
   logging: {
     fetches: { fullUrl: false },
   },
+  // Trips merged into Cities (2026-12): the city page is now what's on AND the
+  // trip around it. Permanent redirects keep old links and search rankings.
+  async redirects() {
+    return [
+      { source: '/trips', destination: '/cities', permanent: true },
+      { source: '/trips/:city', destination: '/cities/:city', permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

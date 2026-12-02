@@ -39,43 +39,34 @@ break the "no fabricated data" rule at the visual layer).
 
 ## 2. Canva kit — exact tokens
 
-Source of truth: `tailwind.config.ts`. Set these once as Brand Kit colours.
+Source of truth: `tailwind.config.ts` (The Printed Programme, 2026-12). The
+palette may still be tuned — re-copy from there when it changes. Set these
+once as Brand Kit colours.
 
 | Role | Hex |
 |---|---|
-| Page base | `#FAFAF8` |
-| Card / elevated | `#FFFFFF` |
-| Warm panel | `#FAF8F5` |
-| Deep paper (wells) | `#F1ECE4` |
-| Gold primary | `#D4AF37` |
-| Gold for small text on white | `#A8842A` (`gold.deep` — the accessible one) |
-| Gold pale wash | `#FBF4DF` |
-| Ink (headline/body) | `#1A1A1A` |
-| Ink secondary | `#1A1A1A` at 62% |
-| Ink metadata | `#1A1A1A` at 42% |
-| Jewel navy | `#1B2A4A` |
-| Jewel forest | `#1A3A2E` |
-| Jewel plum | `#2D1B4E` |
-| Hairline rule | `rgba(26,22,15,0.10)` |
+| Paper (background) | `#F3EEE6` |
+| Paper, raised (cards) | `#FBF8F3` |
+| Ink (headline/body) | `#191714` |
+| Ink secondary | `#191714` at 74% |
+| Velvet (accent, small labels, CTA) | `#6E1E2B` |
+| Brass (rules and marks only — never small text) | `#A07A3F` |
+| Hairline rule | `#191714` at 16% |
 
-Signature gradient: `linear-gradient(135deg, #FFFFFF 0%, #F5F0EA 100%)`.
-
-**Fonts (all on Canva, all already in `src/app/layout.tsx`):**
+**Fonts (both on Canva, both in `src/app/layout.tsx`):**
 
 | Use | Font |
 |---|---|
-| Hero line / brand statement | **Italiana** 400 |
-| Headlines, work titles | **Cormorant Garamond** |
-| Wordmark "première" (needs true bold) | **Playfair Display** 700 |
-| Body, dates, labels | **Manrope** 300–700 |
-| Company names / editorial prose | **Fraunces** |
+| Wordmark "première" | **Bodoni Moda** italic |
+| Headlines, work titles, numbers | **Bodoni Moda** |
+| Body, dates, labels | **Inter** 400–600 |
 
 **Non-negotiable layout rules** (these are what make the grid look designed):
 - Hierarchy from **size, letter-spacing and case** — never fake-bold a serif.
-- Labels: Manrope, 11–13px equivalent, `UPPERCASE`, letter-spacing ~0.22em.
-- Gold is an accent — a rule, a diamond, one word. Never a gold-filled slide.
+- Labels: Inter 600, 12–13px equivalent, `UPPERCASE`, letter-spacing ~0.12em, velvet.
+- Velvet is the one accent — a word in italic, a rule, a button. One velvet panel per carousel at most.
 - One idea per slide. Generous margin (≥ 90px on a 1080 canvas).
-- Every slide carries the wordmark small in a corner + a `◆` diamond mark.
+- Every slide carries the italic wordmark small in a corner and an ink rule.
 - Sizes: feed **1080×1350** (4:5 — takes the most vertical space), carousels
   1080×1350 throughout, Stories/Reels 1080×1920.
 
@@ -87,7 +78,7 @@ Instagram rewards *recognisable recurring formats*, not one-off posts. Ten
 formats below; each is a series that can run for months. Pick 3–4 to start.
 
 ### F1 — "This week on the world's stages" *(weekly anchor)*
-Carousel, 1 + 3–5 slides. Cover: the week's date range in Italiana, "This week
+Carousel, 1 + 3–5 slides. Cover: the week's date range in Bodoni Moda, "This week
 on stage". Following slides: one performance each — work title, house, city,
 dates, and the *Verified* mark.
 **Data:** already generated — `src/lib/this-week.ts` + `renderWeekCard`

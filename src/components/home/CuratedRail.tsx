@@ -20,29 +20,28 @@ import type { PerformanceWithCompany } from '@/lib/types'
  */
 export default function CuratedRail({
   performances,
+  handPicked = false,
 }: {
   performances: PerformanceWithCompany[]
+  /** True only when the rail holds editor-flagged (is_featured) rows. The copy
+   *  must not claim "chosen by hand" for the automatic fallback. */
+  handPicked?: boolean
 }) {
   if (performances.length === 0) return null
+  const title = handPicked ? 'Unmissable this season' : 'Opening soon'
 
   return (
     <section
-      aria-label="Unmissable this season"
+      aria-label={title}
       className="relative py-20 md:py-28 px-6 md:px-10"
-      style={{
-        backgroundImage:
-          'radial-gradient(ellipse at 15% 0%, rgba(212,175,55,0.07) 0%, transparent 55%)',
-      }}
     >
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-3">
           <div>
-            <p className="text-gold text-[11px] tracking-[0.4em] uppercase mb-3">
-              Curated · This Season
+            <p className="eyebrow mb-3">
+              {handPicked ? 'Curated · This season' : 'Across the houses'}
             </p>
-            <h2 className="font-serif text-4xl md:text-5xl text-gradient-gold">
-              Unmissable this season
-            </h2>
+            <h2 className="font-serif text-4xl md:text-5xl text-ivory">{title}</h2>
           </div>
           <Link
             href="/calendar"
@@ -52,9 +51,10 @@ export default function CuratedRail({
             <ArrowUpRight size={14} />
           </Link>
         </div>
-        <p className="text-ivory/55 text-sm md:text-base leading-relaxed max-w-2xl mb-10">
-          The handful of productions our editors would cross a border to see —
-          chosen by hand, dates confirmed with each house.
+        <p className="text-ivory/75 text-sm md:text-base leading-relaxed max-w-2xl mb-10">
+          {handPicked
+            ? 'The handful of productions we would cross a border to see — dates confirmed with each house.'
+            : 'The next production at each house — every date confirmed with the company that stages it.'}
         </p>
 
         {/* Scroll-snap rail. Bleeds to the screen edge so the next card peeks,

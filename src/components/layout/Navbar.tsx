@@ -1,38 +1,79 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { Menu, X } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { Menu, Search, X } from 'lucide-react'
 import clsx from 'clsx'
 import { createClient } from '@/lib/auth/browser'
 
+/**
+ * Programme masthead — search in the bar, four destinations.
+ *
+ * The season is reached three ways: by what is on (calendar + search), by city
+ * (what's on there + the trip around it), and by company. Everything else —
+ * this week, the map, the reading list, partners — lives in the footer and the
+ * mobile menu's second group, so the top bar never grows past four.
+ */
 const LINKS = [
-  { href: '/', label: 'Home' },
-  { href: '/search', label: 'Search' },
-  { href: '/calendar', label: 'Calendar' },
-  { href: '/companies', label: 'Companies' },
-  { href: '/cities', label: 'Cities' },
-  { href: '/trips', label: 'Trips' },
-  { href: '/map', label: 'Map' },
-  { href: '/read', label: 'Read' },
-  { href: '/partners', label: 'Partners' },
+  { href: '/calendar', label: "What's on", match: ['/calendar', '/search', '/this-week', '/performances', '/works', '/people'] },
+  { href: '/cities', label: 'Cities', match: ['/cities', '/trips', '/map'] },
+  { href: '/companies', label: 'Companies', match: ['/companies'] },
+  { href: '/journal', label: 'Journal', match: ['/journal'] },
 ]
 
+const MORE = [
+  { href: '/this-week', label: 'This week' },
+  { href: '/map', label: 'Map' },
+  { href: '/read', label: 'Read' },
+  { href: '/partners', label: 'Travel partners' },
+]
+
+function SearchField({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => void }) {
+  const router = useRouter()
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (autoFocus) ref.current?.focus()
+  }, [autoFocus])
+  return (
+    <form
+      role="search"
+      className="relative w-full"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const q = ref.current?.value.trim() ?? ''
+        router.push(q ? `/search?q=${encodeURIComponent(q)}` : '/search')
+        onDone?.()
+      }}
+    >
+      <label htmlFor="site-search" className="sr-only">
+        Search a work, an artist, a house or a city
+      </label>
+      <Search
+        size={17}
+        aria-hidden
+        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ivory/60 pointer-events-none"
+      />
+      <input
+        ref={ref}
+        id="site-search"
+        name="q"
+        type="search"
+        autoComplete="off"
+        placeholder="A work, an artist, a house or a city"
+        className="w-full h-11 pl-10 pr-3 rounded-[6px] bg-stage-deep/70 border border-transparent text-[15px] text-ivory placeholder:text-ivory/55 focus:outline-none focus:border-ivory/40 focus:bg-stage-elevated transition-colors"
+      />
+    </form>
+  )
+}
+
 export default function Navbar() {
-  const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
-  // null = not yet determined; we render nothing until then so the label never
+  const [searchOpen, setSearchOpen] = useState(false)
+  // null = not yet determined; nothing renders until then so the label never
   // flickers from "Sign in" to "Your companies" on a signed-in visitor's load.
   const [authed, setAuthed] = useState<boolean | null>(null)
   const pathname = usePathname()
-
-  useEffect(() => {
-    const handler = () => setScrolled(window.scrollY > 32)
-    handler()
-    window.addEventListener('scroll', handler, { passive: true })
-    return () => window.removeEventListener('scroll', handler)
-  }, [])
 
   // The nav renders on every page, so this must never throw — an unconfigured
   // or unreachable Supabase simply leaves the account entry hidden.
@@ -64,160 +105,118 @@ export default function Navbar() {
     ? { href: '/my/companies', label: 'Your companies' }
     : { href: '/login', label: 'Sign in' }
 
-  // Close mobile menu on route change.
   useEffect(() => {
     setOpen(false)
+    setSearchOpen(false)
   }, [pathname])
 
-  const isActive = (href: string) =>
-    href === '/' ? pathname === '/' : pathname.startsWith(href)
+  const isActive = (match: string[]) => match.some((m) => pathname.startsWith(m))
 
   return (
-    <div
-      className="fixed top-0 left-0 right-0 z-50 px-4 pt-4 pointer-events-none"
-      aria-label="Primary navigation region"
-    >
-      <nav
-        aria-label="Primary"
-        className={clsx(
-          'pointer-events-auto mx-auto max-w-5xl rounded-glass specular',
-          'border transition-all duration-500',
-          scrolled || open
-            ? [
-                'backdrop-blur-[28px] backdrop-saturate-[140%]',
-                'shadow-[0_16px_48px_rgba(26,22,15,0.14),inset_0_1px_0_rgba(255,255,255,0.95)]',
-                'bg-white/80 border-[rgba(26,22,15,0.10)]',
-              ]
-            : [
-                'backdrop-blur-[20px] backdrop-saturate-[140%]',
-                'shadow-[0_8px_28px_rgba(26,22,15,0.09),inset_0_1px_0_rgba(255,255,255,0.85)]',
-                'bg-white/62 border-[rgba(26,22,15,0.08)]',
-              ]
-        )}
-      >
-        <div className="px-5 sm:px-7 py-3.5 flex items-center justify-between">
-          {/* Brand lockup — première monogram + wordmark */}
-          <Link
-            href="/"
-            aria-label="première — home"
-            className="group flex items-center gap-2.5"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/premiere-mark-ink.png"
-              alt=""
-              aria-hidden
-              className="h-7 sm:h-8 w-auto transition-opacity duration-300 group-hover:opacity-80"
-            />
-            <span className="flex flex-col leading-none">
-              <span className="font-serif text-lg sm:text-xl lowercase tracking-[0.04em] text-ivory transition-colors duration-300 group-hover:text-gold-deep">
-                premi&egrave;re
-              </span>
-              <span className="hidden sm:block text-[8px] tracking-[0.34em] uppercase text-ivory/45 mt-0.5">
-                Ballet &amp; Opera
-              </span>
-            </span>
-          </Link>
+    <header className="fixed top-0 left-0 right-0 z-50 bg-stage border-b border-ivory">
+      <div className="mx-auto max-w-7xl h-16 px-4 md:px-8 flex items-center gap-6">
+        <Link
+          href="/"
+          aria-label="première — home"
+          className="font-serif italic text-[26px] leading-none text-ivory hover:text-gold transition-colors flex-shrink-0"
+        >
+          premi&egrave;re
+        </Link>
 
-          <div className="hidden md:flex items-center gap-9">
-            {LINKS.map((link) => (
+        <div className="hidden md:block flex-1 max-w-md">
+          <SearchField />
+        </div>
+
+        <nav aria-label="Primary" className="hidden md:flex items-center gap-7 ml-auto">
+          {LINKS.map((link) => {
+            const active = isActive(link.match)
+            return (
               <Link
                 key={link.href}
                 href={link.href}
-                aria-current={isActive(link.href) ? 'page' : undefined}
+                aria-current={active ? 'page' : undefined}
                 className={clsx(
-                  'relative text-[11px] tracking-[0.22em] uppercase transition-colors duration-300',
-                  isActive(link.href)
-                    ? 'text-gold-deep'
-                    : 'text-ivory/70 hover:text-ivory'
+                  'text-[13px] font-medium tracking-[0.08em] uppercase py-2 transition-colors',
+                  active ? 'text-gold shadow-[inset_0_-1px_0_#6E1E2B]' : 'text-ivory hover:text-gold'
                 )}
               >
                 {link.label}
-                {isActive(link.href) && (
-                  <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 h-px w-5 bg-gold-deep" />
-                )}
               </Link>
-            ))}
+            )
+          })}
+          {authed !== null && (
+            <Link
+              href={account.href}
+              className="h-10 px-4 inline-flex items-center rounded-full border border-ivory text-[13px] font-medium hover:bg-ivory hover:text-stage transition-colors"
+            >
+              {account.label}
+            </Link>
+          )}
+        </nav>
 
-            {/* The reader's own area — set apart from the nine editorial links
-                by a hairline, so the season's navigation stays one sequence. */}
-            {authed !== null && (
-              <>
-                <span aria-hidden className="h-3 w-px bg-[rgba(26,22,15,0.14)]" />
-                <Link
-                  href={account.href}
-                  aria-current={isActive(account.href) ? 'page' : undefined}
-                  className={clsx(
-                    'relative text-[11px] tracking-[0.22em] uppercase transition-colors duration-300',
-                    isActive(account.href)
-                      ? 'text-gold-deep'
-                      : 'text-ivory/70 hover:text-ivory'
-                  )}
-                >
-                  {account.label}
-                  {isActive(account.href) && (
-                    <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 h-px w-5 bg-gold-deep" />
-                  )}
-                </Link>
-              </>
-            )}
-          </div>
-
+        <div className="md:hidden ml-auto flex items-center">
           <button
-            className="md:hidden text-ivory p-1 hover:text-gold-deep transition-colors duration-300"
+            className="w-11 h-11 flex items-center justify-center text-ivory"
+            aria-label={searchOpen ? 'Close search' : 'Search'}
+            aria-expanded={searchOpen}
+            onClick={() => {
+              setSearchOpen((v) => !v)
+              setOpen(false)
+            }}
+          >
+            {searchOpen ? <X size={21} /> : <Search size={20} />}
+          </button>
+          <button
+            className="w-11 h-11 flex items-center justify-center text-ivory"
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => {
+              setOpen((v) => !v)
+              setSearchOpen(false)
+            }}
           >
             {open ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
+      </div>
 
-        {/* Mobile menu — solid light background for readability */}
-        {open && (
-          <div
-            className="md:hidden px-5 pb-4 pt-1"
-            style={{
-              borderTop: '1px solid rgba(26,22,15,0.09)',
-              background: 'rgba(255,255,255,0.96)',
-              borderBottomLeftRadius: '20px',
-              borderBottomRightRadius: '20px',
-            }}
-          >
-            <div className="flex flex-col">
-              {LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  aria-current={isActive(link.href) ? 'page' : undefined}
-                  className={clsx(
-                    'py-3 text-sm tracking-[0.18em] uppercase transition-colors duration-300',
-                    'border-b last:border-0',
-                    isActive(link.href)
-                      ? 'text-gold-deep border-[rgba(26,22,15,0.08)]'
-                      : 'text-ivory/80 hover:text-ivory border-[rgba(26,22,15,0.06)]'
-                  )}
-                >
+      {searchOpen && (
+        <div className="md:hidden px-4 pb-3 border-t border-[rgba(25,23,20,0.16)] pt-3 bg-stage">
+          <SearchField autoFocus onDone={() => setSearchOpen(false)} />
+        </div>
+      )}
+
+      {open && (
+        <div className="md:hidden bg-stage border-t border-[rgba(25,23,20,0.16)] px-4 pb-5">
+          <nav aria-label="Mobile" className="flex flex-col">
+            {LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={isActive(link.match) ? 'page' : undefined}
+                className={clsx(
+                  'min-h-[52px] flex items-center font-serif text-2xl border-b border-[rgba(25,23,20,0.16)]',
+                  isActive(link.match) ? 'text-gold' : 'text-ivory'
+                )}
+              >
+                {link.label}
+              </Link>
+            ))}
+            <div className="grid grid-cols-2 gap-x-4 pt-3">
+              {MORE.map((link) => (
+                <Link key={link.href} href={link.href} className="min-h-[44px] flex items-center text-[15px] text-ivory/80">
                   {link.label}
                 </Link>
               ))}
-
               {authed !== null && (
-                <Link
-                  href={account.href}
-                  aria-current={isActive(account.href) ? 'page' : undefined}
-                  className={clsx(
-                    'py-3 text-sm tracking-[0.18em] uppercase transition-colors duration-300',
-                    isActive(account.href) ? 'text-gold-deep' : 'text-ivory/80 hover:text-ivory'
-                  )}
-                >
+                <Link href={account.href} className="min-h-[44px] flex items-center text-[15px] font-medium text-gold">
                   {account.label}
                 </Link>
               )}
             </div>
-          </div>
-        )}
-      </nav>
-    </div>
+          </nav>
+        </div>
+      )}
+    </header>
   )
 }
