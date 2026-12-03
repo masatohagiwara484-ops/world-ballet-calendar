@@ -212,11 +212,10 @@ body {
   }
 }
 
-/* Keep content above the fixed body::after grain layer */
-body > * {
-  position: relative;
-  z-index: 1;
-}
+/* (The rule that lifted every top-level element to z-index 1 over the old
+   paper-grain layer is gone with that layer: it made <main> and <footer>
+   sibling stacking contexts, so a popover near the foot of <main> slid under
+   the footer.) */
 
 /* =========================================================================
    Leaflet — light glass tuning

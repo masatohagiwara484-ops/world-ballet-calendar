@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import clsx from 'clsx'
+import Picker from '@/components/ui/Picker'
 import CompanyRow, { CompanyTableHead } from '@/components/shared/CompanyRow'
 import type { Company } from '@/lib/types'
 import type { CompanyStats } from '@/lib/company-stats'
@@ -71,21 +72,16 @@ export default function CompanyDirectory({
           ))}
         </div>
 
-        <label className="flex flex-col gap-1.5">
-          <span className="sr-only">Country</span>
-          <select
-            value={country}
-            onChange={(e) => setCountry(e.target.value)}
-            className="h-11 rounded-full border border-[rgba(25,23,20,0.3)] bg-stage-elevated px-4 text-sm text-ivory cursor-pointer min-w-[12rem]"
-          >
-            <option value="">All countries</option>
-            {countries.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Picker
+          label="Country"
+          value={country}
+          onChange={setCountry}
+          className="min-w-[13rem]"
+          options={[
+            { value: '', label: 'All countries' },
+            ...countries.map((c) => ({ value: c, label: c })),
+          ]}
+        />
 
         <label className="flex flex-col gap-1.5 lg:ml-auto w-full lg:w-72">
           <span className="sr-only">Search companies</span>

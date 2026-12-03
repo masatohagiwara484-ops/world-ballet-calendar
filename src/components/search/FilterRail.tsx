@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import clsx from 'clsx'
+import Picker from '@/components/ui/Picker'
+import DateRangeField from '@/components/ui/DateRangeField'
 import type { SearchFacets, SearchFilters, FacetCount } from '@/lib/types'
 
 interface Props {
@@ -40,6 +42,17 @@ function useFilterNav() {
     router.push(`/search?${params.toString()}`)
   }
 
+  /** Set several params in one navigation (a date range is two params). */
+  function pushMany(values: Record<string, string | null>) {
+    const params = new URLSearchParams(searchParams.toString())
+    params.delete('page')
+    for (const [k, v] of Object.entries(values)) {
+      if (v === null || v === '') params.delete(k)
+      else params.set(k, v)
+    }
+    router.push(`/search?${params.toString()}`)
+  }
+
   function toggle(key: string, value: string) {
     const current = searchParams.get(key)
     push(key, current === value ? null : value)
@@ -53,7 +66,7 @@ function useFilterNav() {
     router.push(`/search?${params.toString()}`)
   }
 
-  return { push, toggle, clearAll }
+  return { push, pushMany, toggle, clearAll }
 }
 
 interface FacetSectionProps {
@@ -131,7 +144,7 @@ function FacetSection({ title, facets, activeValue, paramKey, onToggle }: FacetS
 }
 
 export default function FilterRail({ facets, filters }: Props) {
-  const { push, toggle, clearAll } = useFilterNav()
+  const { push, pushMany, toggle, clearAll } = useFilterNav()
   const [dateOpen, setDateOpen] = useState(true)
   const [priceOpen, setPriceOpen] = useState(true)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -216,32 +229,11 @@ export default function FilterRail({ facets, filters }: Props) {
           />
         </button>
         {dateOpen && (
-          <div className="space-y-2">
-            <div>
-              <label htmlFor="filter-start" className="text-[10px] tracking-[0.24em] uppercase text-ivory/50 mb-1 block">
-                From
-              </label>
-              <input
-                id="filter-start"
-                type="date"
-                value={filters.start_date ?? ''}
-                onChange={(e) => push('start', e.target.value || null)}
-                className="w-full bg-white border border-black/[0.12] rounded-glass-sm text-ivory/70 text-sm px-3 py-2 focus:outline-none focus:border-gold/40 focus:bg-white transition-all"
-              />
-            </div>
-            <div>
-              <label htmlFor="filter-end" className="text-[10px] tracking-[0.24em] uppercase text-ivory/50 mb-1 block">
-                To
-              </label>
-              <input
-                id="filter-end"
-                type="date"
-                value={filters.end_date ?? ''}
-                onChange={(e) => push('end', e.target.value || null)}
-                className="w-full bg-white border border-black/[0.12] rounded-glass-sm text-ivory/70 text-sm px-3 py-2 focus:outline-none focus:border-gold/40 focus:bg-white transition-all"
-              />
-            </div>
-          </div>
+          <DateRangeField
+            from={filters.start_date ?? ''}
+            to={filters.end_date ?? ''}
+            onChange={(f, t) => pushMany({ start: f || null, end: t || null })}
+          />
         )}
       </div>
 
@@ -262,18 +254,12 @@ export default function FilterRail({ facets, filters }: Props) {
           />
         </button>
         {priceOpen && (
-          <select
+          <Picker
+            label="Max price"
             value={filters.price_max?.toString() ?? ''}
-            onChange={(e) => push('price_max', e.target.value || null)}
-            aria-label="Maximum price in EUR"
-            className="w-full bg-white border border-black/[0.12] rounded-glass-sm text-ivory/70 text-sm px-3 py-2 focus:outline-none focus:border-gold/40 transition-all appearance-none cursor-pointer"
-          >
-            {PRICE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value} style={{ background: '#FFFFFF' }}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => push('price_max', v || null)}
+            options={PRICE_OPTIONS}
+          />
         )}
       </div>
     </div>
@@ -308,7 +294,7 @@ export default function FilterRail({ facets, filters }: Props) {
 
       {/* Desktop rail */}
       <div className="hidden lg:block w-72 flex-shrink-0">
-        <div className="sticky top-28">
+        <div className="sticky top-28 z-40">
           {rail}
         </div>
       </div>
