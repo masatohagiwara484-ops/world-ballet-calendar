@@ -59,6 +59,7 @@ export default async function HomePage() {
     name: r.city.name,
     country: r.city.country,
     upcoming: r.upcoming,
+    region: r.region,
   }))
   const articles = journal.slice(0, 3)
 
