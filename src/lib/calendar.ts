@@ -141,3 +141,50 @@ export function icsFilename(ev: CalendarEvent): string {
     .replace(/^-+|-+$/g, '')
   return `${base || 'performance'}.ics`
 }
+
+/* ==========================================================================
+ * Subscribable season feed (Task 6) — one all-day event per opening and per
+ * last night, never a multi-week block: a subscriber's own calendar stays
+ * readable, and each entry is a reason to act (book it / last chance).
+ * ========================================================================== */
+
+export interface FeedEntry {
+  /** Stable per entry, e.g. `<run id>-opens`. */
+  uid: string
+  date: string
+  summary: string
+  location?: string
+  url?: string
+  description?: string
+}
+
+/** A complete VCALENDAR with one all-day VEVENT per entry. */
+export function icsFeed(name: string, entries: FeedEntry[]): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//premiere//Ballet & Opera Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeICS(name)}`,
+    'X-PUBLISHED-TTL:PT12H',
+    'REFRESH-INTERVAL;VALUE=DURATION:PT12H',
+  ]
+  for (const e of entries) {
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${escapeICS(e.uid)}@premiere`,
+      `DTSTAMP:${compact(e.date)}T000000Z`,
+      `DTSTART;VALUE=DATE:${compact(e.date)}`,
+      `DTEND;VALUE=DATE:${compact(nextDay(e.date))}`,
+      `SUMMARY:${escapeICS(e.summary)}`,
+      ...(e.location ? [`LOCATION:${escapeICS(e.location)}`] : []),
+      ...(e.description || e.url ? [`DESCRIPTION:${escapeICS([e.description, e.url].filter(Boolean).join('\n\n'))}`] : []),
+      ...(e.url ? [`URL:${escapeICS(e.url)}`] : []),
+      'TRANSP:TRANSPARENT',
+      'END:VEVENT'
+    )
+  }
+  lines.push('END:VCALENDAR')
+  return lines.map(fold).join('\r\n')
+}
