@@ -38,7 +38,9 @@ Quality is defined by our own standards, not by reference to other brands
    may still be tuned there. (Spec: `docs/DESIGN_SYSTEM.md`.)
 3. **Motion has purpose.** Short, functional transitions — animation supports the
    function, never decorates it (no shimmer, glow or ambient loops). `prefers-reduced-motion` always respected.
-4. **Editorial voice, not aggregator voice.** Confident, restrained, a curator.
+4. **Branded controls only.** No OS-native `<select>` or date inputs anywhere —
+   use `src/components/ui/` (`Picker`, `Calendar`, `DateRangeField`).
+5. **Editorial voice, not aggregator voice.** Confident, restrained, a curator.
    Never over-promise scale while the catalogue is curated. No dead "Coming Soon"
    pages in public nav.
 
@@ -138,3 +140,20 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
   3. Run `npm run validate:data` — it asserts valid url, region/scope/status enums,
      non-empty blurb, unique ids, and reports `verify` + new-country entries. Green = done;
      `/read` renders the new card automatically.
+
+## 8. Season calendar & trips / シーズンカレンダーと旅程
+
+- **Runs, not nights.** A performance row is a RUN (`start_date` → `end_date`).
+  Not every night inside a run has a performance — never present a run date as a
+  confirmed night. Per-night dates/times/cast need a future `performance nights`
+  ingestion; until then views say "check the box office for exact nights".
+  公演データは「期間」であり各回の日程ではない。期間内の毎晩公演があるとは表示しない。
+- **`/calendar`** (`src/app/calendar/page.tsx`) = four tabs over `prepareRuns()`
+  in `src/lib/season.ts`: Timeline + Busiest weeks (client, `components/season/Interactive.tsx`,
+  detail opens where tapped), Openings + Trips (server, `components/season/SeasonViews.tsx`).
+  Trips = `planTrips()`: dates required (2–21 nights); optional must-include city,
+  2/3 cities, reach, ballet/opera; booking list in travel order.
+- **ICS feed:** `/calendar/feed.ics` — one all-day event per opening / last night.
+- **Client-safe helpers:** client components import city helpers from `src/lib/geo.ts`,
+  never `lib/cities.ts` (it pulls in the data layer). Pass slimmed runs to client views.
+- Every partner link: `rel="noopener noreferrer sponsored"` + the disclosure line.
