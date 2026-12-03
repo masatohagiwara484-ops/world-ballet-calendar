@@ -3,10 +3,13 @@ import Link from 'next/link'
 import clsx from 'clsx'
 import { CalendarPlus } from 'lucide-react'
 import { getPerformances } from '@/lib/data'
-import { CITY_REGIONS, type CityRegion } from '@/lib/cities'
+import { CITY_REGIONS, type CityRegion } from '@/lib/geo'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { addMonthsISO, mondayOf, monthStart, prepareRuns, type KindFilter } from '@/lib/season'
-import { TimelineView, LedgerView, HeatmapView, TripsView, SubscribeCard, type CalendarParams } from '@/components/season/SeasonViews'
+import { LedgerView, TripsView, SubscribeCard } from '@/components/season/SeasonViews'
+import { TimelineView, HeatmapView } from '@/components/season/Interactive'
+import type { CalendarParams } from '@/components/season/shared'
+import type { Run } from '@/lib/season'
 
 export const revalidate = 3600
 
@@ -42,6 +45,32 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
 
   const rows = await getPerformances({ start_date: today })
   const runs = prepareRuns(rows, today, { kind, region })
+
+  // The client views (timeline, heatmap) get only the fields they render —
+  // company profiles and long copy stay on the server.
+  const slim = (r: Run): Run =>
+    ({
+      id: r.id,
+      title: r.title,
+      kind: r.kind,
+      start_date: r.start_date,
+      end_date: r.end_date,
+      venue: r.venue,
+      ticket_url: r.ticket_url,
+      affiliate_url: r.affiliate_url,
+      company: {
+        slug: r.company.slug,
+        name: r.company.name,
+        type: r.company.type,
+        city: r.company.city,
+        country: r.company.country,
+        country_code: r.company.country_code,
+        lat: r.company.lat,
+        lng: r.company.lng,
+        venue: r.company.venue,
+        website: r.company.website,
+      },
+    }) as unknown as Run
 
   const params: CalendarParams = { view, kind, region: region ?? '', sel: searchParams }
   const head = HEAD[view]
@@ -129,11 +158,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
             </p>
           </div>
         ) : view === 'timeline' ? (
-          <TimelineView runs={runs} today={today} from={monthStart(today)} to={addMonthsISO(today, 4)} params={params} />
+          <TimelineView runs={runs.map(slim)} today={today} from={monthStart(today)} to={addMonthsISO(today, 4)} params={params} />
         ) : view === 'openings' ? (
           <LedgerView runs={runs} today={today} to={addDaysISO(today, 28)} params={params} />
         ) : view === 'heatmap' ? (
-          <HeatmapView runs={runs} today={today} firstWeek={mondayOf(today)} params={params} />
+          <HeatmapView runs={runs.map(slim)} today={today} firstWeek={mondayOf(today)} params={params} />
         ) : (
           <TripsView runs={runs} today={today} params={params} />
         )}

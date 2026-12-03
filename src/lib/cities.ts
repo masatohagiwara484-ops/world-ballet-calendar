@@ -11,6 +11,11 @@
 import { getCompanies, getPerformances } from './data'
 import { todayISO } from './dates'
 import type { Company } from './types'
+import { citySlug, regionOf, type CityRegion } from './geo'
+
+// Pure helpers live in geo.ts so client components can use them without the
+// data layer; re-exported here for existing imports.
+export { citySlug, regionOf, CITY_REGIONS, type CityRegion } from './geo'
 
 export interface City {
   slug: string
@@ -18,16 +23,6 @@ export interface City {
   country: string
   country_code: string
   companies: Company[]
-}
-
-/** kebab-case a city name into a URL slug ("Saint Petersburg" → "saint-petersburg"). */
-export function citySlug(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }
 
 /** All cities that have at least one company, sorted by company count then name. */
@@ -64,19 +59,6 @@ export async function getCityBySlug(slug: string): Promise<City | null> {
 /* ==========================================================================
  * City index rows + travel windows (2026-12: Cities and Trips merged)
  * ========================================================================== */
-
-export type CityRegion = 'Europe' | 'Americas' | 'Asia-Pacific'
-export const CITY_REGIONS: CityRegion[] = ['Europe', 'Americas', 'Asia-Pacific']
-
-const AMERICAS = new Set(['us', 'ca', 'ar', 'br', 'mx', 'cu', 'cl', 'co'])
-const ASIA_PACIFIC = new Set(['jp', 'au', 'hk', 'cn', 'kr', 'sg', 'nz', 'tw'])
-
-export function regionOf(countryCode: string): CityRegion {
-  const cc = countryCode.toLowerCase()
-  if (AMERICAS.has(cc)) return 'Americas'
-  if (ASIA_PACIFIC.has(cc)) return 'Asia-Pacific'
-  return 'Europe'
-}
 
 export interface CityRow {
   city: City
