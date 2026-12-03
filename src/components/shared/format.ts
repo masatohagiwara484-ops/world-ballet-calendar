@@ -39,3 +39,9 @@ export function formatShortDate(iso: string): string {
   const d = safeParse(iso)
   return d ? format(d, 'd MMM') : iso
 }
+
+/** "Tue 22 Dec" — a performance night (weekday matters when booking). */
+export function formatNight(iso: string): string {
+  const d = safeParse(iso)
+  return d ? format(d, 'EEE d MMM') : iso
+}

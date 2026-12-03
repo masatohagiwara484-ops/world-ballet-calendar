@@ -48,5 +48,9 @@ jobs:
       - name: Telegram review self-test
         run: npm run telegram:selftest
 
+      # The one rule every view uses to decide what is actually on stage.
+      - name: Performance nights self-test
+        run: npm run nights:selftest
+
       - name: Production build
         run: npm run build

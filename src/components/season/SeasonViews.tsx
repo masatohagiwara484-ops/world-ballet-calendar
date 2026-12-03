@@ -17,6 +17,7 @@ import { KIND_LABEL } from '@/components/shared/design'
 import { formatRange } from '@/components/shared/format'
 import { citySlug, regionOf } from '@/lib/geo'
 import { SITE_URL } from '@/lib/site'
+import { nightsIn, nightTime, NIGHTS_TBC } from '@/lib/nights'
 import {
   TRIP_MAX_NIGHTS,
   TRIP_MIN_NIGHTS,
@@ -267,7 +268,8 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
         ))}
       </div>
       <p className="mt-1.5 text-[11px] text-ivory/65">
-        Run dates from each house — not every night inside a run has a performance. Check the box office for the exact nights.
+        Run dates from each house — not every night inside a run has a performance. Where the house has published its
+        nights, we list the ones in your stay; otherwise check the box office for the exact nights.
       </p>
 
       <div className={clsx('mt-5 grid gap-6', legs.length === 3 ? 'md:grid-cols-3 md:gap-8' : 'md:grid-cols-2 md:gap-10')}>
@@ -292,6 +294,7 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
                         {KIND_LABEL[r.kind]} · {r.company.name} ·{' '}
                         {last ? `last night ${short(r.end_date)}` : r.start_date >= l.checkIn ? `from ${short(r.start_date)}` : `until ${short(r.end_date)}`}
                       </span>
+                      <StayNights run={r} from={l.checkIn} to={l.checkOut} />
                     </span>
                     <TicketLink run={r} last={last} />
                   </li>
@@ -361,5 +364,17 @@ export function SubscribeCard({ kind }: { kind: KindFilter }) {
         Download the .ics file
       </a>
     </div>
+  )
+}
+
+/** The nights of a run that fall inside one stay, or the honest "to be confirmed". */
+function StayNights({ run, from, to }: { run: Run; from: string; to: string }) {
+  const nights = nightsIn(run, from, to)
+  if (!nights) return <span className="block text-xs text-ivory/60">{NIGHTS_TBC}</span>
+  if (!nights.length) return null
+  return (
+    <span className="block text-xs font-semibold text-ivory/85">
+      See it {nights.map((n) => `${format(parseISO(n.date), 'EEE d MMM')}${nightTime(n) ? ` ${nightTime(n)}` : ''}`).join(' · ')}
+    </span>
   )
 }
