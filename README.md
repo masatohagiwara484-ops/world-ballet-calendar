@@ -27,6 +27,12 @@ integration, and design — never on raw volume.
 
 **The four moats:** Curation · Trust · Travel · Design
 
+**Season calendar (`/calendar`)** — four views over the published runs:
+Timeline, Openings & last nights, Busiest weeks (city × week) and Trips (the
+traveller's dates → 2–3 neighbouring cities, every booking in order). Anyone can
+subscribe to every opening and last night at `/calendar/feed.ics`
+(`?kind=ballet|opera`, `?city=<slug>`).
+
 ## Architecture & repo map
 
 ```
@@ -34,10 +40,14 @@ src/
   app/          Next.js 14 App Router — routes (calendar, companies, cities,
                 performances, works, people, map, journal, this-week, partners),
                 API routes, OG image routes, sitemap/robots
-  components/   UI — hero globe, Lucid Glass season calendar, curated rail,
+  components/   UI — trip search, shared PerformanceRow/CompanyRow, season
+                views (season/: timeline · openings · busiest weeks · trips),
+                branded controls (ui/: Picker, Calendar, DateRangeField),
                 venue maps, share cards, newsletter capture
   lib/          Core logic — data.ts (Supabase → bundled-dataset fallback),
-                types, search, entity graph, OG renderer, telegram, affiliate
+                types, search, entity graph, season.ts (calendar views + trip
+                planner), geo.ts (client-safe city helpers), calendar.ts (.ics),
+                OG renderer, telegram, affiliate
   data/         Curated bundled dataset (the "never empty" floor)
 scripts/
   ingest/       Ingestion pipeline — fetch/render → extract (feed-first, else
@@ -145,6 +155,10 @@ Every PR runs CI (`.github/workflows/ci.yml`): lint → `validate:data` →
 可視化された出典 × 旅行統合 × デザインで勝負します。量では戦いません。
 
 **4つの堀:** Curation（キュレーション） · Trust（信頼） · Travel（旅行） · Design（デザイン）
+
+**シーズンカレンダー（`/calendar`）** — 公開済みの公演期間を4つの表示で見せる：
+タイムライン、初日と千秋楽、混み合う週（都市×週）、Trips（旅行者の日程 → 近い2〜3都市と
+予約の順番）。初日・千秋楽は `/calendar/feed.ics` で購読できる（`?kind=`・`?city=` で絞り込み可）。
 
 ## データパイプラインと信頼
 
