@@ -32,8 +32,8 @@ import { resolveEntities } from './resolver'
 import { extractFeed, type FeedKind } from './extract-feed'
 import { extractWpCalendar } from './extract-wp-calendar'
 import { extractJsonApi, type JsonApiConfig } from './extract-json-api'
-import { isNonPerformance, ROYAL_OPERA_BALLET_TITLE } from './filters'
-import { extractWithLlm, LLM_CONFIDENCE } from './extract-llm'
+import { isExcludedForCompany, ROYAL_OPERA_BALLET_TITLE } from './filters'
+import { extractWithLlm, foldText, isGrounded, LLM_CONFIDENCE } from './extract-llm'
 import { renderPage, renderPages } from './fetch-browser'
 import {
   getWriter,
@@ -49,6 +49,7 @@ import {
   publishIds,
   rejectIds,
   recordBatch,
+  ensureCompany,
 } from './state'
 import { partitionForPublish, describeHidden } from '../../src/lib/review-guard'
 import type { ExistingRow, IngestPerformance } from './types'
@@ -129,6 +130,33 @@ interface SourceConfig {
    * removing an entry here never re-keys existing rows.
    */
   extraUrls?: string[]
+  /**
+   * For calendars that show ONE MONTH per URL (the 2026-12-03 crawl got only
+   * December from Munich and Vienna): a URL template with {YYYY} and {MM}
+   * placeholders, e.g. 'https://example.org/calendar/{YYYY}-{MM}/'. The crawl
+   * renders `months` consecutive months starting with the current one, after
+   * `url`. Set the template only from the house's real month URL, verified in
+   * Chrome — never guessed.
+   */
+  monthUrl?: string
+  /** How many months `monthUrl` covers (default 10 — a full season ahead). */
+  months?: number
+}
+
+/** Expand a {YYYY}/{MM} month-URL template into consecutive monthly URLs. */
+export function expandMonthUrls(template: string, months = 10, from = new Date()): string[] {
+  const urls: string[] = []
+  let y = from.getUTCFullYear()
+  let m = from.getUTCMonth() + 1
+  for (let i = 0; i < months; i++) {
+    urls.push(template.replace(/\{YYYY\}/g, String(y)).replace(/\{MM\}/g, String(m).padStart(2, '0')).replace(/\{M\}/g, String(m)))
+    m += 1
+    if (m > 12) {
+      m = 1
+      y += 1
+    }
+  }
+  return urls
 }
 
 /**
@@ -376,6 +404,8 @@ const ALL_SOURCES: Record<string, SourceConfig> = { ...SOURCES, ...RENDER_SOURCE
 interface Args {
   adapter?: string
   all: boolean
+  /** Only the sources the last health report marked FAIL or THIN. */
+  retry?: boolean
   fixture: boolean
   live: boolean
   /**
@@ -403,6 +433,7 @@ function parseArgs(argv: string[]): Args {
     else if (t === '--local') a.local = true
     else if (t === '--selftest') a.selftest = true
     else if (t === '--force') a.force = true
+    else if (t === '--retry') a.retry = true
   }
   // --local implies a real write (pending → review), like --live.
   if (!a.fixture && !a.live && !a.local && !a.selftest) a.fixture = true
@@ -496,9 +527,11 @@ async function loadContent(src: SourceConfig, args: Args): Promise<string> {
         maxPages: src.maxPages,
         pageParam: src.pageParam,
       }
-      // No combined listing at this house: crawl url + each production page.
-      if (src.extraUrls?.length) {
-        return renderPages([src.url, ...src.extraUrls], renderOpts)
+      // No combined listing at this house: crawl url + each production page,
+      // and/or one page per month for month-paged calendars.
+      const more = [...(src.extraUrls ?? []), ...(src.monthUrl ? expandMonthUrls(src.monthUrl, src.months) : [])]
+      if (more.length) {
+        return renderPages([src.url, ...more.filter((u) => u !== src.url)], renderOpts)
       }
       return renderPage(src.url, renderOpts)
     }
@@ -519,7 +552,11 @@ async function loadContent(src: SourceConfig, args: Args): Promise<string> {
 }
 
 /** Extract raw performances by source kind. Confidence: feed/adapter=1.0, LLM=0.85. */
-async function extract(src: SourceConfig, content: string): Promise<{ raws: RawPerformance[]; confidence: number }> {
+async function extract(
+  src: SourceConfig,
+  content: string,
+  existing: Map<string, ExistingRow> = new Map()
+): Promise<{ raws: RawPerformance[]; confidence: number }> {
   let raws: RawPerformance[]
   let confidence: number
   if (src.kind === 'wp-ajax') {
@@ -537,7 +574,18 @@ async function extract(src: SourceConfig, content: string): Promise<{ raws: RawP
   } else {
     // Pass the listing URL so the extractor can absolutize booking links into
     // ticket_url (relative hrefs would otherwise be dropped by the normalizer).
-    raws = await extractWithLlm(content, src.companySlug, src.url)
+    // Scope the model to THIS company (guests/talks left out at the source) and
+    // hand it the titles already on file — published first — so a re-crawl
+    // keeps the same wording and therefore the same row id.
+    const rows = [...existing.values()].filter((r) => r.title && r.review_status !== 'rejected')
+    rows.sort((a, b) => Number(b.review_status === 'published') - Number(a.review_status === 'published'))
+    const knownTitles = [...new Set(rows.map((r) => r.title as string))]
+    const debugKey = sourceLabel(src)
+    raws = await extractWithLlm(content, src.companySlug, src.url, {
+      companyName: companies.find((c) => c.slug === src.companySlug)?.name,
+      knownTitles,
+      debugKey,
+    })
     confidence = LLM_CONFIDENCE
   }
   // Feeds (iCal/JSON-LD) carry no discipline field, so stamp the source's
@@ -585,14 +633,15 @@ const daysBetween = (a: string, b: string): number => (new Date(b).getTime() - n
  */
 function collapseProductions<T extends { id: string; title: string; start_date: string; end_date: string }>(
   rows: T[],
-  excludeTitle?: RegExp
+  excludeTitle?: RegExp,
+  companySlug = ''
 ): { kept: T[]; dropped: number; collapsed: number } {
   const byId = new Map<string, T[]>()
   let dropped = 0
   for (const r of rows) {
     if (
       JUNK_TITLE.test(r.title) ||
-      isNonPerformance(r.title) ||
+      isExcludedForCompany(companySlug, r.title) ||
       (excludeTitle && excludeTitle.test(r.title))
     ) {
       dropped += 1
@@ -635,6 +684,110 @@ function collapseProductions<T extends { id: string; title: string; start_date: 
   return { kept, dropped, collapsed: rows.length - dropped - kept.length }
 }
 
+/**
+ * Per-house health — the basis of the weekly workflow. Every source ends the
+ * run as OK / THIN / FAIL / CACHED with the numbers that justify it, printed as
+ * one table and saved to scripts/ingest/.reports/health-latest.json so the
+ * repair step (season-refresh skill) works ONLY on houses that need it.
+ *   OK    ≥ 4 upcoming productions spread over ≥ 3 months
+ *   THIN  extracted something, but less than that — likely partial pagination
+ *   FAIL  nothing usable (load/extraction failure, or zero productions)
+ *   CACHED page unchanged since the last good run (no spend)
+ */
+type HealthStatus = 'OK' | 'THIN' | 'FAIL' | 'CACHED'
+interface HealthRow {
+  source: string
+  status: HealthStatus
+  productions: number
+  months: number
+  firstMonth: string | null
+  lastMonth: string | null
+  note: string
+}
+const healthRows: HealthRow[] = []
+
+/** "royal-ballet" or "wiener-staatsballett--volksoper" — unique per source. */
+function sourceLabel(src: SourceConfig): string {
+  const sameSlug = Object.values(ALL_SOURCES).filter((s) => s.companySlug === src.companySlug).length > 1
+  if (!sameSlug) return src.companySlug
+  try {
+    return `${src.companySlug}--${new URL(src.url).hostname.replace(/^www\./, '').split('.')[0]}`
+  } catch {
+    return src.companySlug
+  }
+}
+
+/** Months (YYYY-MM) from today onward that at least one run touches. */
+function upcomingMonths(runs: { start_date: string; end_date: string }[], today: string): string[] {
+  const months = new Set<string>()
+  const thisMonth = today.slice(0, 7)
+  for (const r of runs) {
+    let [y, m] = r.start_date.slice(0, 7).split('-').map(Number)
+    const end = (r.end_date || r.start_date).slice(0, 7)
+    for (let guard = 0; guard < 24; guard++) {
+      const key = `${y}-${String(m).padStart(2, '0')}`
+      if (key > end) break
+      if (key >= thisMonth) months.add(key)
+      m += 1
+      if (m > 12) {
+        m = 1
+        y += 1
+      }
+    }
+  }
+  return [...months].sort()
+}
+
+function noteHealth(src: SourceConfig, status: HealthStatus, note: string, runs: { start_date: string; end_date: string }[] = []) {
+  const today = new Date().toISOString().slice(0, 10)
+  const upcoming = runs.filter((r) => (r.end_date || r.start_date) >= today)
+  const months = upcomingMonths(upcoming, today)
+  let finalStatus = status
+  if (status === 'OK') {
+    if (upcoming.length === 0) finalStatus = 'FAIL'
+    else if (upcoming.length < 4 || months.length < 3) finalStatus = 'THIN'
+  }
+  healthRows.push({
+    source: sourceLabel(src),
+    status: finalStatus,
+    productions: upcoming.length,
+    months: months.length,
+    firstMonth: months[0] ?? null,
+    lastMonth: months[months.length - 1] ?? null,
+    note,
+  })
+}
+
+/** Print the health table and persist it for the repair step. */
+async function reportHealth(runId: string): Promise<void> {
+  if (!healthRows.length) return
+  const order: Record<HealthStatus, number> = { FAIL: 0, THIN: 1, OK: 2, CACHED: 3 }
+  const rows = [...healthRows].sort((a, b) => order[a.status] - order[b.status] || a.source.localeCompare(b.source))
+  const icon: Record<HealthStatus, string> = { OK: '✅', THIN: '🟡', FAIL: '❌', CACHED: '·' }
+  console.log(`
+=== house health (${runId}) ===`)
+  for (const r of rows) {
+    const span = r.firstMonth ? `${r.firstMonth}→${r.lastMonth}` : '—'
+    console.log(
+      `${icon[r.status]} ${r.status.padEnd(6)} ${r.source.padEnd(40)} ${String(r.productions).padStart(3)} prod · ${String(r.months).padStart(2)} mo · ${span.padEnd(17)} ${r.note}`
+    )
+  }
+  const n = (s: HealthStatus) => rows.filter((r) => r.status === s).length
+  console.log(`
+OK ${n('OK')} · THIN ${n('THIN')} · FAIL ${n('FAIL')} · CACHED ${n('CACHED')}`)
+  try {
+    const { writeFile, mkdir } = await import('node:fs/promises')
+    const dir = new URL('./.reports/', import.meta.url)
+    await mkdir(dir, { recursive: true })
+    const body = JSON.stringify({ runId, rows }, null, 2)
+    await writeFile(new URL('health-latest.json', dir), body, 'utf8')
+    await writeFile(new URL(`health-${runId}.json`, dir), body, 'utf8')
+    console.log('Saved → scripts/ingest/.reports/health-latest.json')
+  } catch {
+    /* a report failure must never fail the run */
+  }
+}
+
 /** Per-source outcome — collected into the end-of-run summary. */
 interface SourceResult {
   ok: boolean
@@ -669,6 +822,10 @@ export function isFailedExtraction(keptCount: number, existingCount: number): bo
  */
 const MISS_THRESHOLD = 2
 
+/** Set after the first failed Telegram send so a broken/unused bot is reported
+ *  once per run. INGEST_TELEGRAM=off skips Telegram entirely. */
+let telegramOff = process.env.INGEST_TELEGRAM === 'off'
+
 /** Run one source through the full pipeline. */
 async function runSource(src: SourceConfig, args: Args, runId: string): Promise<SourceResult> {
   // --local writes pending rows too, so it needs the Supabase writer like --live.
@@ -682,6 +839,7 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
     content = await loadContent(src, args)
   } catch (err) {
     console.warn(`  ! could not load source (${msg(err)}); skipping.`)
+    noteHealth(src, 'FAIL', `load failed: ${msg(err).slice(0, 80)}`)
     return { ok: false, line: `⚠️ ${src.companySlug}: load failed (${msg(err)})` }
   }
 
@@ -705,6 +863,7 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
     pageHashValue = pageHash(content)
     if (!args.force && state?.last_hash === pageHashValue && existing.size > 0) {
       console.log(`  · page unchanged since last run, ${existing.size} rows stored — skipping (0 cost)`)
+      noteHealth(src, 'CACHED', `${existing.size} stored rows, page unchanged`)
       return { ok: true, line: `· ${src.companySlug}: unchanged` }
     }
     if (args.force && state?.last_hash === pageHashValue) {
@@ -719,11 +878,12 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   let raws: RawPerformance[]
   let confidence: number
   try {
-    const r = await extract(src, content)
+    const r = await extract(src, content, existing)
     raws = r.raws
     confidence = r.confidence
   } catch (err) {
     console.warn(`  ! extraction threw (${msg(err)}); skipping.`)
+    noteHealth(src, 'FAIL', `extraction threw: ${msg(err).slice(0, 80)}`)
     return { ok: false, line: `⚠️ ${src.companySlug}: extraction failed (${msg(err)})` }
   }
   const { valid: allValid, rejected } = normalizeMany(raws, companyIdMap())
@@ -736,7 +896,7 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // Collapse per-date events into one row per production, and drop junk. This
   // is what makes the upsert safe (no duplicate ids in a batch) and the calendar
   // correct (one entry per production run, not one per night).
-  const { kept, dropped, collapsed } = collapseProductions(valid, src.excludeTitle)
+  const { kept, dropped, collapsed } = collapseProductions(valid, src.excludeTitle, src.companySlug)
   console.log(
     `  parsed ${raws.length} → ${valid.length} valid, ${rejected.length} rejected` +
       ` → ${kept.length} productions (collapsed ${collapsed} dates, dropped ${dropped} junk) (confidence ${confidence})`
@@ -751,6 +911,15 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
       console.log(`      - "${t}" [start="${r.raw.start_date ?? ''}" end="${r.raw.end_date ?? ''}"] → ${r.reason}`)
     }
   }
+
+  noteHealth(
+    src,
+    'OK',
+    [rejected.length ? `${rejected.length} rejected` : '', dropped ? `${dropped} junk dropped` : '']
+      .filter(Boolean)
+      .join(', '),
+    kept
+  )
 
   // Persist the page hash ONLY now that extraction yielded usable productions —
   // so a failed/empty run (0 productions) is retried on the next pass instead of
@@ -801,6 +970,10 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // owner already approved — the root cause of the live site going empty after a
   // re-crawl. Skipping unchanged rows preserves their published state.
   const changed = rows.filter((r) => r.change_kind !== 'unchanged')
+  await ensureCompany(
+    writer,
+    companies.find((c) => c.slug === src.companySlug) as unknown as Record<string, unknown> | undefined
+  )
   await upsertEntities(writer, resolved)
   const writtenIds = await writePending(writer, changed)
   await upsertCredits(writer, resolved.credits)
@@ -824,7 +997,7 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
       `${rows.length - changed.length} unchanged preserved) to Supabase`
   )
 
-  const chatId = process.env.TELEGRAM_CHAT_ID ?? null
+  const chatId = telegramOff ? null : (process.env.TELEGRAM_CHAT_ID ?? null)
 
   // AUTO-APPROVE (earned): a trusted source whose run is ALL new additions, at
   // high confidence, with no date changes or cancellations, publishes directly
@@ -895,7 +1068,10 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
       try {
         messageId = await sendDigest(chatId, text, batchId, src.url)
       } catch (err) {
-        console.warn(`  ! telegram digest failed: ${msg(err)}`)
+        // One warning per run, not one per house: a misconfigured bot (or a run
+        // where Telegram simply isn't in use) must not bury the crawl's log.
+        console.warn(`  ! telegram digest failed: ${msg(err)} — Telegram disabled for the rest of this run`)
+        telegramOff = true
       }
     }
     await recordBatch(writer, {
@@ -942,7 +1118,7 @@ function selftest(): void {
     ['p-gone', { id: 'p-gone', content_hash: 'x', start_date: '2026-01-01', end_date: '2026-01-02', price_range: null }],
   ])
 
-  const { rows, cancelled, counts } = diffRun([a, b, c], existing)
+  const { rows, cancelled, counts } = diffRun([a, b, c], existing, '2026-01-01')
   for (const r of rows) console.log(`  ${badge(r.change_kind)}  ${r.id}`)
   for (const c2 of cancelled) console.log(`  ✗ CANCELLED  ${c2.id}`)
 
@@ -975,7 +1151,7 @@ function selftest(): void {
     // Same company, different dates — must NOT be claimed by the rescue.
     ['p-other', { id: 'p-other', content_hash: 'y', start_date: '2027-05-01', end_date: '2027-05-09', price_range: null }],
   ])
-  const drift = diffRun([drifted], driftExisting)
+  const drift = diffRun([drifted], driftExisting, '2026-01-01')
   const driftOk =
     drift.rows.length === 1 &&
     drift.rows[0].id === 'p-tanztanztanz' &&
@@ -987,7 +1163,48 @@ function selftest(): void {
       ? '  ✓ title-drift rescue keeps a re-titled production as ONE row'
       : '  ✗ title-drift rescue FAILED'
   )
-  if (!ok || !guardOk || !driftOk) process.exit(1)
+  // An ENDED run, or a row that was never published, leaving the listing is
+  // not a cancellation — houses drop finished shows, and pending/rejected rows
+  // were never on the site. Only a published, still-upcoming row can cancel.
+  const absent = new Map<string, ExistingRow>([
+    ['p-ended', { id: 'p-ended', content_hash: 'x', start_date: '2026-09-01', end_date: '2026-09-20', price_range: null, review_status: 'published' }],
+    ['p-rejected', { id: 'p-rejected', content_hash: 'x', start_date: '2027-03-01', end_date: '2027-03-02', price_range: null, review_status: 'rejected' }],
+    ['p-pending', { id: 'p-pending', content_hash: 'x', start_date: '2027-03-01', end_date: '2027-03-09', price_range: null, review_status: 'pending' }],
+    ['p-live', { id: 'p-live', content_hash: 'x', start_date: '2027-04-01', end_date: '2027-04-09', price_range: null, review_status: 'published' }],
+  ])
+  const gone = diffRun([], absent, '2026-12-03')
+  const goneOk = gone.cancelled.length === 1 && gone.cancelled[0].id === 'p-live'
+  console.log(
+    goneOk
+      ? '  ✓ ended / never-published rows are not reported as cancellations'
+      : `  ✗ cancellation filter FAILED (got ${gone.cancelled.map((c) => c.id).join(', ')})`
+  )
+
+  // Grounding: a row the model returns must be traceable to the page text.
+  const page = foldText('Giselle · 13 Oct – 2 Nov 2026 (link: https://x/giselle) Le Corsaire 5.–19. März 2027')
+  const groundOk =
+    isGrounded({ title: 'Giselle', evidence: 'Giselle · 13 Oct – 2 Nov 2026' }, page) &&
+    isGrounded({ title: 'Le Corsaire', evidence: 'Le Corsaire 5.–19. März' }, page) &&
+    !isGrounded({ title: 'Swan Lake', evidence: 'Swan Lake 1 Dec 2026' }, page)
+  console.log(groundOk ? '  ✓ ungrounded LLM rows are rejected, grounded ones kept' : '  ✗ grounding check FAILED')
+
+  // Editorial filters: junk events and visiting companies are dropped, shows kept.
+  const filterOk =
+    ['Public training', 'Pre-performance Talks', 'Adventskalender', 'NDT Open Studio', 'TanzTanz'].every((t) =>
+      isExcludedForCompany('x', t)
+    ) &&
+    isExcludedForCompany('royal-ballet', 'Ballet Black: Heritage') &&
+    !isExcludedForCompany('royal-ballet', 'The Nutcracker') &&
+    !isExcludedForCompany('x', 'Uraufführung: Neue Werke') &&
+    !isExcludedForCompany('x', 'Relaxed Performance: The Nutcracker')
+  console.log(filterOk ? '  ✓ junk events and visiting companies are filtered, shows kept' : '  ✗ editorial filter FAILED')
+
+  // Month-paged calendars: the template expands across the year boundary.
+  const mu = expandMonthUrls('https://h/cal/{YYYY}-{MM}/', 3, new Date('2026-11-15T00:00:00Z'))
+  const monthOk = mu.join(' ') === 'https://h/cal/2026-11/ https://h/cal/2026-12/ https://h/cal/2027-01/'
+  console.log(monthOk ? '  ✓ month-URL template expands across the year boundary' : `  ✗ month-URL expansion FAILED (${mu.join(' ')})`)
+
+  if (!ok || !guardOk || !driftOk || !goneOk || !groundOk || !filterOk || !monthOk) process.exit(1)
 }
 
 const badge = (k?: string) =>
@@ -1005,11 +1222,30 @@ async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   if (args.selftest) return selftest()
 
-  const selected = args.all
-    ? Object.values(ALL_SOURCES)
-    : args.adapter && ALL_SOURCES[args.adapter]
-      ? [ALL_SOURCES[args.adapter]]
-      : []
+  // --retry: only the houses the LAST run marked FAIL or THIN (after a fix, or
+  // to ride out a transient error) — never re-spend on houses that are healthy.
+  let retryLabels: Set<string> | null = null
+  if (args.retry) {
+    try {
+      const { readFile } = await import('node:fs/promises')
+      const prev = JSON.parse(
+        await readFile(new URL('./.reports/health-latest.json', import.meta.url), 'utf8')
+      ) as { rows: HealthRow[] }
+      retryLabels = new Set(prev.rows.filter((r) => r.status === 'FAIL' || r.status === 'THIN').map((r) => r.source))
+      console.log(`--retry: ${retryLabels.size} house(s) from the last health report: ${[...retryLabels].join(', ') || '—'}`)
+    } catch {
+      console.error('✗ --retry needs scripts/ingest/.reports/health-latest.json — run a full crawl first.')
+      process.exit(1)
+    }
+  }
+
+  const selected = retryLabels
+    ? Object.values(ALL_SOURCES).filter((s) => retryLabels!.has(sourceLabel(s)))
+    : args.all
+      ? Object.values(ALL_SOURCES)
+      : args.adapter && ALL_SOURCES[args.adapter]
+        ? [ALL_SOURCES[args.adapter]]
+        : []
 
   // Skip feed houses whose URL has not been pasted in yet (blank = not ready).
   const targets = selected.filter((s) => {
@@ -1025,6 +1261,7 @@ async function main(): Promise<void> {
     console.error(
       `Usage: tsx scripts/ingest/run-ingest.ts --all [--fixture|--live|--local]\n` +
         `       tsx scripts/ingest/run-ingest.ts --source <name> [--fixture|--live|--local]\n` +
+        `       tsx scripts/ingest/run-ingest.ts --retry --live --force   (only last run's FAIL/THIN houses)\n` +
         `       tsx scripts/ingest/run-ingest.ts --selftest\n\n` +
         `  --local  extract from HTML you saved into scripts/ingest/.local/<slug>.html\n` +
         `           (your own browser fetched it → no datacenter-IP 403). Writes\n` +
@@ -1045,6 +1282,7 @@ async function main(): Promise<void> {
     } catch (err) {
       anyFailed = true
       summary.push(`⚠️ ${src.companySlug}: crashed (${msg(err)})`)
+      noteHealth(src, 'FAIL', `crashed: ${msg(err).slice(0, 80)}`)
       console.warn(`  ! ${src.companySlug} failed: ${msg(err)}`)
     }
   }
@@ -1052,8 +1290,9 @@ async function main(): Promise<void> {
   // End-of-run report — one Telegram message so the owner sees the whole crawl
   // at a glance (auto-published, pending, skipped, errors).
   console.log(`\n=== run ${runId} summary ===\n${summary.join('\n')}`)
+  await reportHealth(runId)
   if (args.live || args.local) {
-    const chatId = process.env.TELEGRAM_CHAT_ID
+    const chatId = telegramOff ? null : process.env.TELEGRAM_CHAT_ID
     if (chatId) {
       await sendNotice(chatId, `🗂 *Ingest run ${runId}*\n${summary.join('\n')}`).catch(() => {})
     }

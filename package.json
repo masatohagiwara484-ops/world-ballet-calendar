@@ -14,6 +14,7 @@
     "ingest": "npx tsx scripts/ingest/run-ingest.ts",
     "ingest:local": "npx tsx scripts/ingest/run-ingest.ts --local",
     "ingest:selftest": "npx tsx scripts/ingest/run-ingest.ts --selftest",
+    "ingest:compare": "npx tsx scripts/ingest/compare-models.ts",
     "discover:feeds": "npx tsx scripts/ingest/discover-feeds.ts",
     "probe:endpoints": "npx tsx scripts/ingest/probe-endpoints.ts",
     "probe:network": "npx tsx scripts/ingest/probe-network.ts",

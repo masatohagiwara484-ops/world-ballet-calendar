@@ -68,7 +68,7 @@ sequencing further down:
 
 | P | Priority | Status | What it means |
 |---|----------|--------|---------------|
-| P1 | **Fresh data** | 🟡 | New loop: a Claude session on the owner's Mac crawls, repairs broken sources by reading the official site in Chrome, verifies, and asks once before publishing. Protocol: `.claude/skills/season-refresh`. **Blocked on a session running on the Mac** — cloud containers cannot reach the houses or Supabase. |
+| P1 | **Fresh data** | 🟡 | New loop: a Claude session on the owner's Mac crawls, repairs broken sources by reading the official site in Chrome, verifies, and asks once before publishing. Protocol: `.claude/skills/season-refresh`. First full crawl ran 2026-12-03 on the Mac (~15 of 37 houses accurate). **Phase 0 (2026-12-03)** fixed the pipeline faults that run exposed — see "Phase 0" under the ingestion plan. Next: re-crawl with the new extractor, then repair the THIN/FAIL houses one by one. Goal: more houses with accurate data before more houses. |
 | P2 | **Mobile layout** | 🟡 | 2026-11-24 audit at 390px, 16 routes: fixed search results squeezed beside the Filters button, the contact button overflowing, the calendar opening on a finished month, ended runs listed first in search, doubled `— première` titles, and Japanese-titled works collapsing into one `/works/` page. Remaining: a real-device pass (S4). |
 | P3 | **UI/UX review** | 🟡 | 2026-12-02: owner chose design **C** (The Printed Programme) with the function of **B** from three prototypes. Shipped step 1: new palette/fonts site-wide, four-item masthead with search, Cities+Trips merged into one city travel hub (date window → what's on → dated partner links + sticky hotels bar), `/trips` redirects, globe removed. Step 2 (2026-12-02, owner picked option 1 + option 2's Opening-soon tiles): ONE `PerformanceRow` (dates · title · who/where · Tickets + Stay nearby) on home, search, this week, city, company, work and person pages; ONE `CompanyRow` table (ahead · next opening · Season / Trip to city) on /companies, home and /my/companies; Opening soon = compact print tiles; past runs hidden on company/work/person pages; company hero on paper. Step 3 (2026-12-03, owner picked plan 2 layout + plan 1 credits and cast rows): performance page rebuilt — title + when/where, choreography/music/company credits linked to people pages, a 3-step booking desk (seat · stay · journey), and five sections: Nights & cast (run row until per-night casting is ingested), The house (venue, address, directions, map), About the work, Other dates, The same work in other cities. Sticky phone bar with price + Book tickets. Venue addresses added for 38 of 39 houses (`address` in companies.ts — owner to spot-check). Company page: season first, bio after. Step 4 (2026-12-03, owner picked Home 1's layout + Home 2's search and numbers): home rebuilt — promise + travel-style trip search (where · arrive · leave, quick dates) beside 'On stage this week', a numbers strip (houses · performances ahead · cities · every date checked), Opening soon tiles, Where to go (6 cities with Stay), Journal + the Edit; '01/02/03 How it works' removed. City pages accept the traveller's own dates (`?from=&to=`): what's on and every partner link are dated to that stay. Step 6 (2026-12-03, owner chose all four prototypes as tabs): `/calendar` replaced the day grid with four views over the published runs (`src/lib/season.ts`) — Timeline (one bar per run, lanes per city), Openings (only openings and last nights, next four weeks, long runs aside), Busiest weeks (city × week heatmap; a cell opens the week with a dated Hotels CTA, tickets, things to do, flights) and Trips (Thursday→Monday weekends, neighbouring cities ≤ 900 km whose runs overlap; the night strip and each leg are dated hotel links, plus trains/flights). Subscribable feed `/calendar/feed.ics` (one all-day entry per opening and last night; `?kind=`, `?city=`). Trips (2026-12-03, owner chose plan A): dates are required (2–21 nights); optional must-include city, 2 or 3 cities (3 from 5 nights), reach (≤ 700 km / ≤ 1,500 km a hop) and ballet/opera. `planTrips` scores every city order and split of nights by productions whose run covers your nights there, then shorter travel, then the even split; each card lists the booking in travel order (flight in, hotel per stay, train/flight between) beside the tickets. Timeline and heatmap details now open where tapped. Next: companies (7). Per-night cast is gated on the ingestion fix. |
 | P4 | **Affiliate sign-ups** | ⬜ | = M6. GetYourGuide already earns; the other five ids are missing. Prefer one network that carries several brands over five applications. Owner applies (payout account). |
@@ -181,6 +181,31 @@ be fully automated (a real browser session is what defeats the block); everythin
 | 4 | **Minimize the residual manual houses.** One-click Save-As bookmarklet → `.local/<slug>.html`, then `npm run ingest:local -- --all`. Target ≤2–3 min/day. | agent | ⬜ |
 | 5 | **Better Telegram confirmation.** Emphasize date-changes, attach an official-page screenshot to the digest, add per-row approve. | agent | 🟡 Day 15 shipped the 🔍 Details view (venue/price/ticket/confidence, 6 per page) and `/pending`; screenshots and per-row approve remain. |
 | 6 | **Run the auto-approve path through the shared guard.** `run-ingest.ts` published trusted sources without `review-guard.ts` — the one publish path with no human between the parser and the site. | agent | ✅ Day 15 (review follow-up) |
+
+### Phase 0 — accurate data for more houses / 正確に取れる館を増やす (2026-12-03)
+
+The first full 37-house crawl (2026-12-03) produced accurate full seasons for
+~15 houses; the rest failed on pipeline faults, not on the houses. Fixed:
+初回の全館クロールで正確だったのは約15館。残りの多くは館側ではなくパイプライン側の不具合。
+
+| Fault in the 12-03 run | Fix |
+|---|---|
+| 6 houses crashed on `performances_company_id_fkey` (PNB, Washington, Finnish, HK, NDT, Zürich) | `ensureCompany` inserts the company row before its performances |
+| `works_slug_key` clash broke production writes | `dedupeWorkSlugs` re-slugs a work whose slug another work owns |
+| Ended runs and never-published rows reported as "cancelled" every run | differ ignores both |
+| "Load more" clicked 40 times at Paris/NYCB/SFB/Boston | stop after 3 rounds without growth |
+| Telegram errors on every house though Telegram isn't used | `INGEST_TELEGRAM=off`, and the first send error turns it off for the run |
+| Junk rows (open trainings, talks, advent calendars, guest companies at the Royal Ballet) | shared filters extended; the publish guard now applies company rules |
+| Haiku 4.5 missed productions on long pages, drifted titles, merged runs | extractor on `INGEST_MODEL` (default Opus 5.5): company-scoped prompt, existing titles reused, **every row grounded in the page text**, max_tokens chunks split and re-read, refusals logged |
+| No way to tell which houses need work | **house health table** (OK/THIN/FAIL/CACHED) + `.reports/health-latest.json`; `--retry` re-crawls only THIN/FAIL |
+| Month-per-page calendars (Munich, Vienna) gave December only | `monthUrl` template on a source (set from the real URL in Chrome) |
+| 311-row stale queue full of junk | `review:pending -- --tidy` rejects only rows that could never publish |
+| No evidence for model choice | `npm run ingest:compare` re-runs saved inputs against several models |
+
+Remaining per-house repairs (need Chrome on the Mac): Met, Bayerische
+Staatsoper, Wiener Staatsoper/Staatsballett, Royal Opera, Boston, Royal Swedish,
+Zürich, Hungarian, Joffrey, Bolshoi/Mariinsky — tracked in the `season-refresh`
+skill, step 3.
 
 New operator tools this stream: `npm run audit:published` (read-only live-date
 audit) · `npm run telegram:check` (read-only channel self-check) ·

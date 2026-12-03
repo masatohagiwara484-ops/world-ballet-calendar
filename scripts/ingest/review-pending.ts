@@ -15,11 +15,18 @@
  *   npm run review:pending -- --fresh              # only rows the last 24h of crawling saw
  *   npm run review:pending -- --fresh --publish    # publish just those
  *   npm run review:pending -- --stale --reject     # clear rows no recent crawl confirmed
+ *   npm run review:pending -- --tidy               # reject only the obvious junk (see below)
  *
  * --fresh / --stale split the queue by `last_seen_at` (every row a crawl finds
  * is stamped). A row that sat in the queue for months while its house changed
  * the page is "stale": publishing it would stamp an unconfirmed date as verified
  * today. Run the crawl, publish --fresh, reject --stale.
+ *
+ * --tidy rejects ONLY rows that could never be published anyway — the same
+ * guard --publish applies (ended runs, implausible dates, talks/classes/tours),
+ * plus visiting-company rows, legacy ids from the old year bug (…-0026,
+ * …-2002), and "cancelled" markers for runs that are already over. Everything
+ * else stays pending for the owner. Safe to run before every review.
  *
  * Publishing mirrors the webhook exactly: confirmed cancellations become
  * `rejected` (hidden), everything else becomes `published` with a fresh
@@ -29,6 +36,7 @@
 import { config } from 'dotenv'
 import { getWriter } from './state'
 import { partitionForPublish, describeHidden } from '../../src/lib/review-guard'
+import { isExcludedForCompany } from '../../src/lib/ingest-filters'
 
 config({ path: '.env.local' })
 
@@ -55,11 +63,12 @@ function parseArgs(argv: string[]) {
     reject: argv.includes('--reject'),
     fresh: argv.includes('--fresh'),
     stale: argv.includes('--stale'),
+    tidy: argv.includes('--tidy'),
   }
 }
 
 async function main(): Promise<void> {
-  const { slug, publish, reject, fresh, stale } = parseArgs(process.argv.slice(2))
+  const { slug, publish, reject, fresh, stale, tidy } = parseArgs(process.argv.slice(2))
   if (fresh && stale) {
     console.error('✗ --fresh and --stale are opposites; pass one.')
     process.exit(1)
@@ -94,6 +103,11 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   const rows = (data ?? []) as PendingRow[]
+
+  if (tidy) {
+    await tidyQueue(client, rows)
+    return
+  }
 
   if (rows.length === 0) {
     const scope = [slug, fresh ? 'fresh' : stale ? 'stale' : ''].filter(Boolean).join(', ')
@@ -221,6 +235,68 @@ async function main(): Promise<void> {
   const withheld = describeHidden(hidden)
   console.log(`✅ Published ${publishIds.length} row(s)${withheld ? `, withheld ${withheld}` : ''}.`)
   console.log('   They appear on the live site at the next revalidate (≤1h) or after a redeploy.')
+}
+
+/** Year a legacy id ends with (`p-…-2027`, `p-…-2027-2`), or null. */
+function idYear(id: string): number | null {
+  const m = /-(\d{4})(?:-\d{1,2})?$/.exec(id)
+  return m ? parseInt(m[1], 10) : null
+}
+
+/**
+ * Reject the rows that can never be published — nothing a human needs to look
+ * at. Prints one line per reason so the owner can see what was cleared.
+ */
+async function tidyQueue(client: NonNullable<ReturnType<typeof getWriter>>, rows: PendingRow[]): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10)
+  const reasons = new Map<string, PendingRow[]>()
+  const add = (why: string, r: PendingRow) => reasons.set(why, [...(reasons.get(why) ?? []), r])
+
+  const { hidden } = partitionForPublish(rows)
+  const taken = new Set<string>()
+  for (const h of hidden) {
+    const r = h.row as PendingRow
+    if (h.reason === 'cancelled') {
+      // A cancellation of a run that has ALREADY ended is not news — clear it.
+      // A cancellation of a live run is real and stays for the owner.
+      if ((r.end_date ?? r.start_date) < today) add('cancel marker for an ended run', r)
+      else continue
+    } else {
+      add(h.reason, r)
+    }
+    taken.add(r.id)
+  }
+  for (const r of rows) {
+    if (taken.has(r.id)) continue
+    const y = idYear(r.id)
+    if (y != null && (y < 2025 || y > 2035)) add('legacy id (old year bug)', r)
+    else if (isExcludedForCompany(r.company_slug, r.title)) add('visiting company / not a show', r)
+  }
+
+  const ids = [...reasons.values()].flat().map((r) => r.id)
+  if (!ids.length) {
+    console.log(`🧹 Nothing to tidy — all ${rows.length} pending row(s) need a human look.`)
+    return
+  }
+  for (const [why, list] of reasons) {
+    console.log(`🧹 ${list.length} × ${why}`)
+    for (const r of list.slice(0, 8)) {
+      console.log(`      - ${r.company_slug}  "${r.title.slice(0, 40)}"  ${r.start_date}…${r.end_date ?? ''}`)
+    }
+    if (list.length > 8) console.log(`      … and ${list.length - 8} more`)
+  }
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await client
+      .from('performances')
+      .update({ review_status: 'rejected' })
+      .in('id', ids.slice(i, i + 200))
+      .eq('review_status', 'pending')
+    if (error) {
+      console.error('✗ tidy failed:', error.message)
+      process.exit(1)
+    }
+  }
+  console.log(`✅ Tidied ${ids.length} row(s); ${rows.length - ids.length} remain pending for review.`)
 }
 
 main().catch((err) => {

@@ -45,18 +45,40 @@ export const NON_PERFORMANCE_TITLE =
 const NON_VIEWABLE_TITLE =
   /classes for ages|pre-ballet|summer intensive|exhibition tour|costume design tour|sip and sketch|tea dance|[öo]ffentliche probe|ballett extra|ballett\W*gespr[äa]ch|dokumentarfilm|documentary|costume sale|kost[üu]mverkauf|ballettf[üu]hrung|opernf[üu]hrung|hausf[üu]hrung|\bf[üu]hrung\b|guided tour|adult ballet|adult class|open class|public class|offene klasse|company class|zum zuschauen|brezeln|\bpretzel|\bworkshop\b|werkstatt|patenklasse|tanz für mich|sneak.?klub/i
 
+// Fourth pass 2026-12-03 from the first full 37-house crawl: open trainings,
+// open studios, pre-performance talks (plural — \btalk\b misses "Talks"),
+// advent calendars, family mornings, chamber-music recitals (not ballet/opera),
+// and short house-series names that are never a staged work on their own.
+const NON_SHOW_EVENT =
+  /public training|open(es)? (studio|training)|offenes training|pre[- ]?performance talks?|\btalks\b|einf[üu]hrung(svortrag)?\b|adventskalender|advent calendar|family morning|familienvormittag|chamber music|kammermusik|^\s*(forum|tanztanz|ballettwerkstatt|matinee)\s*$/i
+
 /** Ballet / shared RBO events that must not appear under the Royal Opera. */
 export const ROYAL_OPERA_BALLET_TITLE =
   /next generation festival|live at lunch|marianela|carlos acosta/i
 
 /** True when a title is a talk / behind-the-scenes event, not a performance. */
 export function isNonPerformance(title: string): boolean {
-  return NON_PERFORMANCE_TITLE.test(title) || NON_VIEWABLE_TITLE.test(title)
+  return (
+    NON_PERFORMANCE_TITLE.test(title) ||
+    NON_VIEWABLE_TITLE.test(title) ||
+    NON_SHOW_EVENT.test(title)
+  )
+}
+
+/**
+ * Visiting companies a house hosts in its own listings. They are real shows,
+ * but they are NOT this company's season — listing them under it misattributes
+ * them (2026-12-03 crawl: Ballet Black and London City Ballet under the Royal
+ * Ballet). Keyed by company slug; extend as new guests appear.
+ */
+const GUEST_COMPANY_TITLE: Record<string, RegExp> = {
+  'royal-ballet': /ballet black|london city ballet|\bgala\b.*\bguest|guest company|visiting company/i,
 }
 
 /** True when a row should be dropped from the given company (editorial rules). */
 export function isExcludedForCompany(companySlug: string, title: string): boolean {
   if (isNonPerformance(title)) return true
   if (companySlug === 'royal-opera' && ROYAL_OPERA_BALLET_TITLE.test(title)) return true
+  if (GUEST_COMPANY_TITLE[companySlug]?.test(title)) return true
   return false
 }

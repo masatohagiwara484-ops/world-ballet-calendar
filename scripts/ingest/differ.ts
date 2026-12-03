@@ -53,7 +53,9 @@ export function classify(
  */
 export function diffRun(
   incoming: IngestPerformance[],
-  existing: Map<string, ExistingRow>
+  existing: Map<string, ExistingRow>,
+  /** ISO day treated as "today" — injectable so the self-test is date-stable. */
+  today: string = new Date().toISOString().slice(0, 10)
 ): DiffOutcome {
   const counts: Record<ChangeKind, number> = {
     new: 0,
@@ -108,9 +110,21 @@ export function diffRun(
   })
 
   // Cancellations: ids the DB had for this source that did not appear this run.
+  //
+  // Two kinds of absence are NOT cancellations and are skipped:
+  //   • a run that has already ENDED — houses drop finished shows from their
+  //     listing, so "gone" is the normal end of a run. Reporting those as
+  //     cancelled filled the 2026-12 queue with ~100 false ❌ rows (every ABT
+  //     2026 production, Paris's autumn Ring, …).
+  //   • a row that was never PUBLISHED (pending or rejected) — it was never on
+  //     the site, so there is nothing to take down. Rejected junk (Munich's
+  //     2002–2015 "Ballet extra" rows, Hamburg's year-0026 rows) re-surfaced as
+  //     "cancelled" on every single run.
   const cancelled: IngestPerformance[] = []
   for (const [id, ex] of existing) {
     if (seen.has(id)) continue
+    if ((ex.end_date ?? ex.start_date) < today) continue
+    if (ex.review_status && ex.review_status !== 'published') continue
     counts.cancelled += 1
     cancelled.push({
       id,

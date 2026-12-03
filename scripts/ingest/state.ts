@@ -76,12 +76,12 @@ export async function fetchExistingForSource(
   let error: { message?: string } | null
   ;({ data, error } = await client
     .from('performances')
-    .select('id, content_hash, start_date, end_date, price_range, miss_count')
+    .select('id, title, content_hash, start_date, end_date, price_range, miss_count, review_status')
     .eq('source_url', sourceUrl))
   if (error && /miss_count/.test(error.message ?? '')) {
     ;({ data, error } = await client
       .from('performances')
-      .select('id, content_hash, start_date, end_date, price_range')
+      .select('id, title, content_hash, start_date, end_date, price_range, review_status')
       .eq('source_url', sourceUrl))
   }
   if (error) throw error
@@ -173,8 +173,69 @@ export async function upsertEntities(
   }
   await safe('people', e.people, 'id')
   await safe('venues', e.venues, 'id')
-  await safe('works', e.works, 'id')
+  await safe('works', await dedupeWorkSlugs(client, e.works), 'id')
   await safe('productions', e.productions, 'id')
+}
+
+/**
+ * Give a work a distinct public slug when the DB already holds a DIFFERENT work
+ * under the same slug.
+ *
+ * buildGraph() only sees this run's company, so it can't know that, e.g., the
+ * seeded ballet "The Nutcracker" already owns slug `nutcracker` when a crawl
+ * produces an opera-kind row of the same title (`w-nutcracker-opera`). The
+ * upsert then broke `works_slug_key`, the work row was never written, and every
+ * production pointing at it failed its foreign key — on almost every run since
+ * the graph tables went live. The id is untouched (productions reference it);
+ * only the clashing slug gets the `-<kind>` suffix graph.ts itself uses for
+ * same-run clashes.
+ */
+async function dedupeWorkSlugs(
+  client: SupabaseClient,
+  works: Array<Record<string, unknown>>
+): Promise<Array<Record<string, unknown>>> {
+  if (!works.length) return works
+  const slugs = [...new Set(works.map((w) => String(w.slug)))]
+  const { data, error } = await client.from('works').select('id, slug').in('slug', slugs)
+  if (error || !data) return works // table missing / transient — safe() reports it
+  const ownerOfSlug = new Map((data as { id: string; slug: string }[]).map((r) => [r.slug, r.id]))
+  return works.map((w) => {
+    const owner = ownerOfSlug.get(String(w.slug))
+    if (!owner || owner === w.id) return w
+    return { ...w, slug: `${String(w.slug)}-${String(w.kind)}` }
+  })
+}
+
+/** The `companies` table columns (migration 002). companies.ts carries extra
+ *  editorial fields (e.g. `address`) the table does not have, so a full-object
+ *  upsert would fail — this projection is what the DB accepts. */
+const COMPANY_COLUMNS = [
+  'id', 'slug', 'name', 'name_local', 'type', 'country', 'country_code', 'city',
+  'lat', 'lng', 'website', 'instagram', 'venue', 'hero_image',
+  'description_short', 'description', 'founded_year', 'is_active',
+] as const
+
+/**
+ * Make sure a company row exists before its performances are written.
+ *
+ * A house added to src/data/companies.ts is not in Supabase until someone seeds
+ * it — and the full seed would also overwrite curated performances. Without the
+ * row, every performance write fails its `company_id` foreign key: PNB,
+ * Washington, Finnish National, Hong Kong, NDT and Zürich were all extracted
+ * correctly on 2026-12-03 and then lost at the last step. Insert-if-missing
+ * only (`ignoreDuplicates`), so an existing row is never touched.
+ */
+export async function ensureCompany(
+  client: SupabaseClient,
+  company: Record<string, unknown> | undefined
+): Promise<void> {
+  if (!company) return
+  const row: Record<string, unknown> = {}
+  for (const col of COMPANY_COLUMNS) if (company[col] !== undefined) row[col] = company[col]
+  const { error } = await client
+    .from('companies')
+    .upsert(row, { onConflict: 'id', ignoreDuplicates: true })
+  if (error) console.warn(`  ! could not register company ${String(company.slug)}: ${errMsg(error)}`)
 }
 
 /** Upsert performance credits after the performances themselves exist. */

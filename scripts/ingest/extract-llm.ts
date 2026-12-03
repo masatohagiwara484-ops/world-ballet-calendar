@@ -6,9 +6,21 @@
  *     (the orchestrator + ingest_sources cache gate this upstream)
  *   • cheerio strips script/style/nav/footer/head before the call, so we never
  *     ship page chrome — only the listings-bearing text (with booking links).
- *   • claude-haiku-4-5 messages.parse(), Zod-validated — the cheapest viable
- *     model, structured-output mode, output re-validated by the existing scraper
- *     zod schema downstream (we never trust raw model output)
+ *   • model = INGEST_MODEL (default claude-opus-5-5 since 2026-12-03 — the
+ *     first full crawl showed Haiku 4.5 missing productions on long pages and
+ *     merging separate runs; accuracy beats a few dollars a week). Structured-
+ *     output mode, Zod-validated here AND re-validated by the scraper schema
+ *     downstream (we never trust raw model output).
+ *
+ * Trust discipline (2026-12-03):
+ *   • every row carries `evidence` — the listing text copied verbatim. A row
+ *     whose evidence AND title are both absent from the chunk is dropped as
+ *     ungrounded: the model may convert a date, never invent a production.
+ *   • the prompt names the company, so visiting companies / talks / classes in
+ *     the same feed are left out at the source, and lists the house's existing
+ *     titles so a re-crawl reuses them (no "Nutcracker" vs "The Nutcracker").
+ *   • stop_reason is checked: a chunk cut off at max_tokens is split in half and
+ *     re-read rather than silently losing its tail; a refusal is logged.
  *
  * Coverage discipline (why a multi-page listing is NOT truncated):
  *   • the page is split into bounded chunks and each chunk is extracted, so a
@@ -40,8 +52,18 @@ const CHARS_PER_CHUNK = 20_000
  */
 const MAX_CHUNKS = 16
 
+/** Model for extraction. Override per run: INGEST_MODEL=claude-sonnet-5-5 … */
+export const LLM_MODEL = process.env.INGEST_MODEL || 'claude-opus-5-5'
+/** Effort for the current model generation (ignored by Haiku 4.5). */
+const LLM_EFFORT = (process.env.INGEST_EFFORT || 'medium') as 'low' | 'medium' | 'high'
+/** Haiku 4.5 is the only supported model that still takes temperature and no effort. */
+const isLegacyModel = (model: string) => /^claude-haiku-4/.test(model)
+
 const RowSchema = z.object({
   title: z.string(),
+  // Verbatim listing text for this row (title + dates as written on the page).
+  // Used for the grounding check — never shown on the site.
+  evidence: z.string(),
   kind: z.enum(['ballet', 'opera']),
   // Free-form date strings; the downstream normalizer parses 11 formats.
   start_date: z.string(),
@@ -71,7 +93,40 @@ const SYSTEM = [
   'If a performance links to its booking / tickets / event page, set ticket_url to that absolute URL — it appears in the text as "(link: https://…)" right after the title.',
   'Set venue to the theatre / hall name when it is shown.',
   'Do not invent performances, dates, composers, venues, prices, or links. Omit any field you cannot find on the page.',
+  'evidence: copy, character for character, the shortest stretch of the page text that shows this row\'s title and its date(s) as written. Never paraphrase or translate it.',
+  'Only return staged ballet or opera performances by the company named in the request. Leave out visiting / guest companies, talks, introductions, open classes or trainings, open studios, workshops, tours, exhibitions, screenings, recitals and concerts that are not a staged ballet or opera.',
+  'When the request lists titles this company already uses, and a row is the same work, use that exact title (same article, spelling and language) instead of a variant.',
 ].join(' ')
+
+/** Context for one source's extraction. All optional — old callers keep working. */
+export interface LlmContext {
+  /** Display name of the company whose season this page lists. */
+  companyName?: string
+  /** Titles already on file for this company — reused for stable ids. */
+  knownTitles?: string[]
+  /** Distinguishes debug dumps when two sources share a company slug. */
+  debugKey?: string
+  /** Model override (the compare script runs several on the same text). */
+  model?: string
+}
+
+/** Lowercase, strip accents/punctuation, collapse whitespace — for grounding checks. */
+export function foldText(s: string): string {
+  return s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+/** True when the row's evidence (or at least its title) occurs in the source chunk. */
+export function isGrounded(row: { title: string; evidence?: string }, foldedChunk: string): boolean {
+  const ev = foldText(row.evidence ?? '')
+  if (ev.length >= 6 && foldedChunk.includes(ev)) return true
+  const title = foldText(row.title)
+  return title.length >= 3 && foldedChunk.includes(title)
+}
 
 /** Lazily build the Anthropic client; null when unconfigured → no extraction. */
 let client: Anthropic | null | undefined
@@ -248,41 +303,104 @@ function chunkByPage(text: string, size: number, maxChunks: number): string[] {
   return out
 }
 
-/** One Haiku call over a single chunk of listing text. */
+/** Build the per-request preamble that scopes the model to one company. */
+function preamble(ctx: LlmContext): string {
+  const lines: string[] = []
+  if (ctx.companyName) lines.push(`Company: ${ctx.companyName}`)
+  if (ctx.knownTitles?.length) {
+    lines.push(`Titles this company already uses: ${ctx.knownTitles.slice(0, 80).join(' | ')}`)
+  }
+  return lines.length ? `${lines.join('\n')}\n\n--- PAGE TEXT ---\n` : ''
+}
+
+/** Running counters for the end-of-source log line. */
+interface ChunkStats {
+  ungrounded: number
+  splits: number
+  refusals: number
+}
+
+/**
+ * One model call over a single chunk of listing text. On max_tokens the chunk is
+ * split in half and both halves re-read (up to `depth` times) — a truncated JSON
+ * answer would otherwise lose every row in the chunk, not just the tail.
+ */
 async function extractChunk(
   anthropic: Anthropic,
   content: string,
   companySlug: string,
-  baseUrl?: string
+  baseUrl: string | undefined,
+  ctx: LlmContext,
+  stats: ChunkStats,
+  depth = 2
 ): Promise<RawPerformance[]> {
-  const res = await anthropic.messages.parse({
-    model: 'claude-haiku-4-5',
-    // 16k headroom so calendar-grid pages (many individual nightly dates emitted
-    // as separate rows) aren't truncated mid-output. Haiku 4.5 caps at 64k; at
-    // this size a non-streaming call is still well under the SDK HTTP timeout.
+  const model = ctx.model ?? LLM_MODEL
+  const legacy = isLegacyModel(model)
+  const res = await anthropic.messages.create({
+    model,
+    // Thinking counts against this on current models; 16k stays under the SDK's
+    // non-streaming timeout and fits a 20k-char chunk's rows with room to spare.
     max_tokens: 16000,
-    // Deterministic extraction. Without this, Haiku's default sampling made each
-    // run return slightly different titles/prices for the same page, so the
-    // differ saw phantom "price-changed"/"date-changed" rows and pushed already-
-    // published performances back to pending on every crawl (the churn the owner
-    // saw). temperature:0 makes repeat runs stable → genuinely unchanged rows.
-    temperature: 0,
+    // Haiku 4.5 keeps temperature 0 (deterministic re-runs, no phantom diffs);
+    // current models reject temperature and take effort instead.
+    ...(legacy ? { temperature: 0 } : {}),
     system: SYSTEM,
-    messages: [{ role: 'user', content }],
-    output_config: { format: zodOutputFormat(ResultSchema) },
+    messages: [{ role: 'user', content: preamble(ctx) + content }],
+    output_config: {
+      format: zodOutputFormat(ResultSchema),
+      ...(legacy ? {} : { effort: LLM_EFFORT }),
+    },
   })
-  const parsed = res.parsed_output
-  if (!parsed) return []
-  return parsed.performances.map((p) => {
+
+  if (res.stop_reason === 'refusal') {
+    stats.refusals += 1
+    console.warn(`  ! model declined a chunk (${content.length} chars) — rows in it were not read`)
+    return []
+  }
+  if (res.stop_reason === 'max_tokens') {
+    if (depth > 0 && content.length > 2000) {
+      stats.splits += 1
+      const half = chunk(content, Math.ceil(content.length / 2) + 200, 2)
+      const out: RawPerformance[] = []
+      for (const h of half) {
+        out.push(...(await extractChunk(anthropic, h, companySlug, baseUrl, ctx, stats, depth - 1)))
+      }
+      return out
+    }
+    console.warn(`  ! chunk hit max_tokens and cannot be split further — its rows were dropped`)
+    return []
+  }
+
+  const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
+  let parsed: z.infer<typeof ResultSchema>
+  try {
+    const result = ResultSchema.safeParse(JSON.parse(text))
+    if (!result.success) throw new Error(result.error.message)
+    parsed = result.data
+  } catch (err) {
+    console.warn(`  ! unparseable model output: ${err instanceof Error ? err.message : String(err)}`)
+    return []
+  }
+
+  const folded = foldText(content)
+  const rows: RawPerformance[] = []
+  for (const p of parsed.performances) {
+    if (!isGrounded(p, folded)) {
+      stats.ungrounded += 1
+      console.warn(`  ! dropped ungrounded row "${p.title}" (${p.start_date}) — not found in page text`)
+      continue
+    }
+    const { evidence: _evidence, ...row } = p
     // Absolutize / sanitize the link so the normalizer's .url() check passes
     // (a relative or junk href would otherwise reject the whole row).
-    const ticket_url = toAbsolute(p.ticket_url, baseUrl) ?? undefined
-    return { ...p, ticket_url, company_slug: companySlug }
-  })
+    const ticket_url = toAbsolute(row.ticket_url, baseUrl) ?? undefined
+    rows.push({ ...row, ticket_url, company_slug: companySlug })
+  }
+  return rows
 }
 
 /**
- * Extract performances from a page of HTML via Haiku. Returns [] (no spend
+ * Extract performances from a page of HTML via the LLM. Returns [] (no spend
  * attempted) when ANTHROPIC_API_KEY is unset, so offline/dry runs are safe.
  *
  * The page is chunked so a long, fully-loaded listing is read end-to-end; rows
@@ -291,13 +409,28 @@ async function extractChunk(
 export async function extractWithLlm(
   html: string,
   companySlug: string,
-  baseUrl?: string
+  baseUrl?: string,
+  ctx: LlmContext = {}
 ): Promise<RawPerformance[]> {
-  const anthropic = getClient()
-  if (!anthropic) return []
-
+  if (!getClient()) return []
   const content = trimHtml(html, baseUrl)
   if (!content) return []
+  return extractFromText(content, companySlug, baseUrl, ctx)
+}
+
+/**
+ * Extract from ALREADY-TRIMMED listing text (what INGEST_DEBUG dumps). The crawl
+ * goes through extractWithLlm; `npm run ingest:compare` calls this directly to
+ * re-run saved inputs against different models without re-crawling.
+ */
+export async function extractFromText(
+  content: string,
+  companySlug: string,
+  baseUrl?: string,
+  ctx: LlmContext = {}
+): Promise<RawPerformance[]> {
+  const anthropic = getClient()
+  if (!anthropic || !content) return []
 
   // ALWAYS log the model's input size — the ABT failure went unnoticed for
   // weeks precisely because a starved input (empty <main>) was silent: the
@@ -310,9 +443,9 @@ export async function extractWithLlm(
       const { writeFile, mkdir } = await import('node:fs/promises')
       const dir = new URL('./.debug/', import.meta.url)
       await mkdir(dir, { recursive: true })
-      const file = new URL(`${companySlug}-llm-input.txt`, dir)
-      await writeFile(file, content, 'utf8')
-      console.log(`  · [debug] wrote LLM input → scripts/ingest/.debug/${companySlug}-llm-input.txt`)
+      const name = `${ctx.debugKey ?? companySlug}-llm-input.txt`
+      await writeFile(new URL(name, dir), content, 'utf8')
+      console.log(`  · [debug] wrote LLM input → scripts/ingest/.debug/${name}`)
     } catch {
       /* a dump failure must never abort extraction */
     }
@@ -321,7 +454,7 @@ export async function extractWithLlm(
   const chunks = content.includes(PAGE_SEP)
     ? chunkByPage(content, CHARS_PER_CHUNK, MAX_CHUNKS)
     : chunk(content, CHARS_PER_CHUNK, MAX_CHUNKS)
-  console.log(`  · LLM input: ${content.length} chars → ${chunks.length} chunk(s)`)
+  console.log(`  · LLM input: ${content.length} chars → ${chunks.length} chunk(s) · ${ctx.model ?? LLM_MODEL}`)
   // Silent truncation is how a season's tail disappears without anyone noticing.
   const covered = chunks.reduce((n, c) => n + c.length, 0)
   if (chunks.length >= MAX_CHUNKS && covered < content.length) {
@@ -332,13 +465,20 @@ export async function extractWithLlm(
   }
 
   const all: RawPerformance[] = []
+  const stats: ChunkStats = { ungrounded: 0, splits: 0, refusals: 0 }
   for (const c of chunks) {
     try {
-      all.push(...(await extractChunk(anthropic, c, companySlug, baseUrl)))
+      all.push(...(await extractChunk(anthropic, c, companySlug, baseUrl, ctx, stats)))
     } catch (err) {
       // One bad chunk must not lose the others — log and keep going.
       console.warn(`  ! chunk extraction failed: ${err instanceof Error ? err.message : String(err)}`)
     }
+  }
+
+  if (stats.ungrounded || stats.splits || stats.refusals) {
+    console.log(
+      `  · LLM checks: ${stats.ungrounded} ungrounded dropped · ${stats.splits} split(s) · ${stats.refusals} refusal(s)`
+    )
   }
 
   // De-duplicate across chunk boundaries (a listing item can straddle a split).
