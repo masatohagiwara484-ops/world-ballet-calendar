@@ -230,86 +230,158 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   return 2 * 6371 * Math.asin(Math.sqrt(h))
 }
 
+/* Trip planner (plan A, 2026-12): the traveller gives the dates; city,
+ * number of cities, reach and ballet/opera are optional filters. */
+
 export interface TripLeg {
   city: string
   slug: string
   country: string
+  countryCode: string
   lat: number
   lng: number
+  /** Runs in this city whose span overlaps the nights spent here. */
   runs: Run[]
-  /** Suggested nights here: check-in .. check-out (exclusive). */
+  /** Nights here: check-in .. check-out (exclusive). */
   checkIn: string
   checkOut: string
 }
 
-export interface TripCombo {
-  a: TripLeg
-  b: TripLeg
-  km: number
+export interface TripPlan {
+  legs: TripLeg[]
+  /** Distance of each hop between consecutive legs, km. */
+  hops: number[]
+  /** Distinct productions you can be in town for. */
   productions: number
 }
 
-/** A long weekend: check-in Thursday, check-out Monday (four nights). */
-export interface TripWindow {
+export type TripReach = 'near' | 'far'
+export const REACH_KM: Record<TripReach, number> = { near: 700, far: 1500 }
+
+export interface TripQuery {
   from: string
+  /** Check-out day (exclusive). */
   to: string
+  /** 2 or 3 cities. */
+  cities: 2 | 3
+  /** Slug of a city that must be in the trip. */
+  include?: string
+  reach: TripReach
 }
 
-/** The next `n` Thursday→Monday long weekends that have not started yet. */
-export function tripWindows(today: string, n = 4): TripWindow[] {
-  const dow = new Date(`${today}T00:00:00Z`).getUTCDay()
-  const thu = addDaysISO(today, ((4 - dow + 7) % 7))
-  return Array.from({ length: n }, (_, i) => {
-    const from = addDaysISO(thu, i * 7)
-    return { from, to: addDaysISO(from, 4) }
-  })
+export const TRIP_MIN_NIGHTS = 2
+export const TRIP_MAX_NIGHTS = 21
+/** Three cities only make sense with at least this many nights. */
+export const TRIP_MIN_NIGHTS_3 = 5
+
+interface CityRuns {
+  city: string
+  slug: string
+  country: string
+  countryCode: string
+  lat: number
+  lng: number
+  /** [first night index, last night index] of each run inside the window. */
+  spans: { run: Run; s: number; e: number }[]
 }
 
 /**
- * Pairs of cities within `maxKm` whose runs overlap the stay [from, to).
- * Ranked by productions on offer, then by distance. Nights are split in two;
- * the city whose runs close first comes first so nothing is missed.
+ * Every city sequence (2 or 3 cities, each hop within reach) and every
+ * split of the nights into consecutive stays, scored by distinct productions
+ * whose run covers at least one of your nights in that city. Best plan per
+ * set of cities, ranked by productions, then shorter travel, then the most
+ * even split of nights.
  */
-export function tripCombos(runs: Run[], win: TripWindow, maxKm = 900, limit = 6): TripCombo[] {
-  const lastNight = addDaysISO(win.to, -1)
-  const byCity = new Map<string, Run[]>()
+export function planTrips(runs: Run[], q: TripQuery, limit = 30): TripPlan[] {
+  const N = daysBetween(q.from, q.to)
+  if (N < TRIP_MIN_NIGHTS || N > TRIP_MAX_NIGHTS) return []
+  if (q.cities === 3 && N < TRIP_MIN_NIGHTS_3) return []
+  const maxKm = REACH_KM[q.reach]
+  const lastNight = addDaysISO(q.to, -1)
+
+  const byCity = new Map<string, CityRuns>()
   for (const r of runs) {
-    if (r.start_date > lastNight || r.end_date < win.from) continue
-    byCity.set(r.company.city, [...(byCity.get(r.company.city) ?? []), r])
+    if (r.start_date > lastNight || r.end_date < q.from) continue
+    const c = r.company
+    if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) continue
+    let cr = byCity.get(c.city)
+    if (!cr) {
+      cr = { city: c.city, slug: citySlug(c.city), country: c.country, countryCode: c.country_code, lat: c.lat, lng: c.lng, spans: [] }
+      byCity.set(c.city, cr)
+    }
+    cr.spans.push({ run: r, s: Math.max(0, daysBetween(q.from, r.start_date)), e: Math.min(N - 1, daysBetween(q.from, r.end_date)) })
   }
-  const cities = [...byCity.entries()].map(([city, list]) => {
-    const geo = list.find((r) => Number.isFinite(r.company.lat) && Number.isFinite(r.company.lng))?.company
-    return { city, list, geo }
-  })
-  const nights = daysBetween(win.from, win.to)
-  const firstHalf = Math.ceil(nights / 2)
-  const combos: TripCombo[] = []
-  for (let i = 0; i < cities.length; i++) {
-    for (let j = i + 1; j < cities.length; j++) {
-      const x = cities[i]
-      const y = cities[j]
-      if (!x.geo || !y.geo) continue
-      const km = haversineKm(x.geo, y.geo)
-      if (km > maxKm) continue
-      const closes = (l: Run[]) => l.reduce((m, r) => (r.end_date < m ? r.end_date : m), '9999-12-31')
-      const [first, second] = closes(x.list) <= closes(y.list) ? [x, y] : [y, x]
-      const mid = addDaysISO(win.from, firstHalf)
-      const leg = (c: typeof x, checkIn: string, checkOut: string): TripLeg => ({
-        city: c.city,
-        slug: citySlug(c.city),
-        country: c.geo!.country,
-        lat: c.geo!.lat,
-        lng: c.geo!.lng,
-        runs: c.list.filter((r) => r.start_date < checkOut && r.end_date >= checkIn),
-        checkIn,
-        checkOut,
+  const cities = [...byCity.values()]
+  const km = (a: CityRuns, b: CityRuns) => haversineKm(a, b)
+  const caught = (c: CityRuns, a: number, b: number) => c.spans.filter((x) => x.s <= b && x.e >= a)
+  // count[city][a][b] = productions catchable staying nights a..b — O(1) in the search.
+  const count = new Map<CityRuns, number[][]>()
+  for (const c of cities) {
+    const t: number[][] = []
+    for (let a = 0; a < N; a++) {
+      t[a] = []
+      for (let b = a; b < N; b++) t[a][b] = caught(c, a, b).length
+    }
+    count.set(c, t)
+  }
+
+  // City sequences within reach.
+  const seqs: CityRuns[][] = []
+  for (const a of cities)
+    for (const b of cities) {
+      if (a === b || km(a, b) > maxKm) continue
+      if (q.cities === 2) seqs.push([a, b])
+      else
+        for (const c of cities) {
+          if (c === a || c === b || km(b, c) > maxKm) continue
+          seqs.push([a, b, c])
+        }
+    }
+
+  const best = new Map<string, TripPlan & { score: [number, number, number] }>()
+  for (const seq of seqs) {
+    if (q.include && !seq.some((c) => c.slug === q.include)) continue
+    const key = seq.map((c) => c.slug).sort().join('|')
+    const hops = seq.slice(1).map((c, i) => Math.round(km(seq[i], c)))
+    const travel = hops.reduce((t, h) => t + h, 0)
+    // Split points: stay i covers nights [cut[i], cut[i+1]-1].
+    const splits: number[][] = []
+    if (seq.length === 2) for (let x = 1; x < N; x++) splits.push([0, x, N])
+    else for (let x = 1; x < N - 1; x++) for (let y = x + 1; y < N; y++) splits.push([0, x, y, N])
+    for (const cut of splits) {
+      const counts = seq.map((c, i) => count.get(c)![cut[i]][cut[i + 1] - 1])
+      if (counts.some((n) => n === 0)) continue
+      const productions = counts.reduce((t, n) => t + n, 0)
+      const lens = seq.map((_, i) => cut[i + 1] - cut[i])
+      const spread = Math.max(...lens) - Math.min(...lens)
+      const score: [number, number, number] = [productions, -travel, -spread]
+      const prev = best.get(key)
+      const better =
+        !prev ||
+        score[0] > prev.score[0] ||
+        (score[0] === prev.score[0] && (score[1] > prev.score[1] || (score[1] === prev.score[1] && score[2] > prev.score[2])))
+      if (!better) continue
+      const legsRuns = seq.map((c, i) => caught(c, cut[i], cut[i + 1] - 1))
+      best.set(key, {
+        score,
+        hops,
+        productions,
+        legs: seq.map((c, i) => ({
+          city: c.city,
+          slug: c.slug,
+          country: c.country,
+          countryCode: c.countryCode,
+          lat: c.lat,
+          lng: c.lng,
+          runs: legsRuns[i].map((x) => x.run),
+          checkIn: addDaysISO(q.from, cut[i]),
+          checkOut: addDaysISO(q.from, cut[i + 1]),
+        })),
       })
-      const a = leg(first, win.from, mid)
-      const b = leg(second, mid, win.to)
-      // Both halves must still have something on stage on their own nights.
-      if (!a.runs.length || !b.runs.length) continue
-      combos.push({ a, b, km: Math.round(km), productions: a.runs.length + b.runs.length })
     }
   }
-  return combos.sort((p, q) => q.productions - p.productions || p.km - q.km).slice(0, limit)
+  return [...best.values()]
+    .sort((p, r) => r.score[0] - p.score[0] || r.score[1] - p.score[1] || r.score[2] - p.score[2])
+    .slice(0, limit)
+    .map(({ legs, hops, productions }) => ({ legs, hops, productions }))
 }

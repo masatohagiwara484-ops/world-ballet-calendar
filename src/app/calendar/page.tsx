@@ -3,10 +3,11 @@ import Link from 'next/link'
 import clsx from 'clsx'
 import { CalendarPlus } from 'lucide-react'
 import { getPerformances } from '@/lib/data'
-import { CITY_REGIONS, type CityRegion } from '@/lib/geo'
+import { CITY_REGIONS, citySlug, regionOf, type CityRegion } from '@/lib/geo'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { addMonthsISO, mondayOf, monthStart, prepareRuns, type KindFilter } from '@/lib/season'
-import { LedgerView, TripsView, SubscribeCard } from '@/components/season/SeasonViews'
+import { LedgerView, TripsView, SubscribeCard, tripQueryFrom } from '@/components/season/SeasonViews'
+import TripPlanner, { type TripCityChoice } from '@/components/season/TripPlanner'
 import { TimelineView, HeatmapView } from '@/components/season/Interactive'
 import type { CalendarParams } from '@/components/season/shared'
 import type { Run } from '@/lib/season'
@@ -32,7 +33,7 @@ const HEAD: Record<View, { eyebrow: string; title: string; lede: string }> = {
   timeline: { eyebrow: 'Season at a glance', title: 'Every run, one line', lede: 'Each bar is a run from its first to its last night — see what overlaps at a glance.' },
   openings: { eyebrow: 'The ledger', title: 'Openings & last nights', lede: 'Only the days something changes: a run begins, or after tonight it is gone.' },
   heatmap: { eyebrow: 'Where to be, and when', title: 'The busiest weeks', lede: 'The darker the square, the more you can see in a single stay.' },
-  trips: { eyebrow: 'Two cities, one journey', title: 'Trips that line up', lede: 'Neighbouring houses whose runs overlap — more performances from one journey.' },
+  trips: { eyebrow: 'Plan a journey', title: 'Trips that line up', lede: 'Your dates, two or three neighbouring houses, and every booking in order — on one card.' },
 }
 
 type SP = Record<string, string | undefined>
@@ -72,6 +73,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
       },
     }) as unknown as Run
 
+  // Cities the trip planner can be asked to include, grouped by region.
+  const tripCities: TripCityChoice[] = [...new Map(runs.map((r) => [r.company.city, r.company])).values()]
+    .map((c) => ({ slug: citySlug(c.city), name: c.city, country: c.country, region: regionOf(c.country_code) }))
+    .sort((a, b) => CITY_REGIONS.indexOf(a.region) - CITY_REGIONS.indexOf(b.region) || a.name.localeCompare(b.name))
+
   const params: CalendarParams = { view, kind, region: region ?? '', sel: searchParams }
   const head = HEAD[view]
 
@@ -84,6 +90,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
     if (v !== 'timeline') q.set('view', v)
     if (k !== 'all') q.set('kind', k)
     if (r) q.set('region', r)
+    // Changing a filter on Trips keeps the traveller's dates and choices.
+    if (v === 'trips' && !over.view) for (const k of ['from', 'to', 'city', 'n', 'reach']) if (searchParams[k]) q.set(k, searchParams[k]!)
     const s = q.toString()
     return `/calendar${s ? `?${s}` : ''}`
   }
@@ -164,7 +172,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
         ) : view === 'heatmap' ? (
           <HeatmapView runs={runs.map(slim)} today={today} firstWeek={mondayOf(today)} params={params} />
         ) : (
-          <TripsView runs={runs} today={today} params={params} />
+          <div id="trips" className="scroll-mt-28">
+            <TripPlanner
+              cities={tripCities}
+              initial={tripQueryFrom(searchParams, today, kind).state}
+              region={region ?? ''}
+              today={today}
+            />
+            <TripsView runs={runs} today={today} params={params} more={searchParams.more === '1'} />
+          </div>
         )}
 
         {view !== 'openings' && (
