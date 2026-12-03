@@ -28,6 +28,9 @@ export interface Company {
   instagram?: string
   /** Primary venue name, e.g. "Royal Opera House" */
   venue?: string
+  /** Street address of the primary venue — shown on performance pages with a
+   *  directions link. Only set where the address is a stable public fact. */
+  address?: string
   hero_image?: string
   /** 1–2 sentence summary for cards */
   description_short?: string
@@ -58,6 +61,9 @@ export interface Performance {
   description?: string
   image_url?: string
   price_range?: string
+  /** Structured price floor and its ISO currency, when the crawl captured them. */
+  price_min?: number | null
+  currency?: string | null
   is_featured: boolean
   /**
    * Provenance — the trust layer. `last_verified` is the timestamp a human (or
