@@ -2,14 +2,14 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { ArrowLeft, ArrowUpRight, BedDouble, Compass, Plane, TrainFront, CarFront, Smartphone, Landmark } from 'lucide-react'
-import clsx from 'clsx'
 import { getCities, getCityBySlug, travelWindows, type TravelWindowKey } from '@/lib/cities'
 import { getCityTrip, cityTripContext } from '@/lib/trips'
 import { tripBundle, hotelsUrl, type BundleKey } from '@/lib/affiliate'
 import { addDaysISO, todayISO } from '@/lib/dates'
-import { formatRange, formatShortDate } from '@/components/shared/format'
+import { formatRange } from '@/components/shared/format'
 import FollowButton from '@/components/audience/FollowButton'
 import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
+import TripSearch from '@/components/home/TripSearch'
 import type { SearchResultItem } from '@/lib/types'
 
 export const revalidate = 3600
@@ -17,7 +17,8 @@ export const dynamicParams = true
 
 interface Props {
   params: { slug: string }
-  searchParams: { when?: string }
+  /** `when` = a preset window; `from`/`to` = the traveller's own arrive/leave dates. */
+  searchParams: { when?: string; from?: string; to?: string }
 }
 
 export async function generateStaticParams() {
@@ -49,6 +50,17 @@ const ICONS: Record<BundleKey, typeof BedDouble> = {
   esim: Smartphone,
 }
 
+/** The traveller's own stay: valid ISO dates, leaving after arriving, not in
+ *  the past, at most 60 nights. Anything else falls back to the presets. */
+function parseStay(from: string | undefined, to: string | undefined, today: string) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/
+  if (!from || !to || !iso.test(from) || !iso.test(to)) return null
+  if (to <= from || to < today) return null
+  const nights = (Date.parse(to) - Date.parse(from)) / 86_400_000
+  if (!Number.isFinite(nights) || nights > 60) return null
+  return { from: from < today ? today : from, to }
+}
+
 /** A run overlaps the [from, to] window (to = null → open-ended). */
 function overlaps(p: SearchResultItem, from: string, to: string | null): boolean {
   return p.end_date >= from && (to === null || p.start_date <= to)
@@ -61,14 +73,23 @@ export default async function CityPage({ params, searchParams }: Props) {
 
   const today = todayISO()
   const windows = travelWindows(today)
-  const key = (windows.find((w) => w.key === searchParams.when)?.key ?? 'all') as TravelWindowKey
-  const win = windows.find((w) => w.key === key)!
+  const custom = parseStay(searchParams.from, searchParams.to, today)
+  const key = custom
+    ? 'custom'
+    : ((windows.find((w) => w.key === searchParams.when)?.key ?? 'all') as TravelWindowKey)
+  const win = custom
+    ? { key: 'custom' as const, label: 'Your dates', from: custom.from, to: custom.to }
+    : windows.find((w) => w.key === key)!
   const running = upcoming.filter((p) => overlaps(p, win.from, win.to))
 
-  // Date the trip links to the window the reader chose. "All dates" keeps the
-  // existing derivation: the next run, up to four nights.
+  // Date the trip links to the window the reader chose. Their own dates are
+  // used as given (arrive = check-in, leave = check-out); a preset window is
+  // fitted to the first run inside it; "All dates" keeps the next run, up to
+  // four nights.
   let stay = trip.run
-  if (key !== 'all' && running.length > 0) {
+  if (custom) {
+    stay = { startDate: custom.from, endDate: custom.to }
+  } else if (key !== 'all' && running.length > 0) {
     const firstStart = running.reduce((m, p) => (p.start_date < m ? p.start_date : m), running[0].start_date)
     const checkIn = firstStart > win.from ? firstStart : win.from
     const latestOut = win.to ? addDaysISO(win.to, key === 'weekend' ? 0 : 1) : addDaysISO(checkIn, 3)
@@ -110,26 +131,14 @@ export default async function CityPage({ params, searchParams }: Props) {
         {/* When are you there? */}
         <div className="py-5 border-b border-[rgba(25,23,20,0.16)]">
           <p className="text-sm font-semibold mb-3">When are you in {city.name}?</p>
-          <div role="group" aria-label="Dates" className="flex gap-2 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-            {windows.map((w) => (
-              <Link
-                key={w.key}
-                href={w.key === 'all' ? `/cities/${city.slug}` : `/cities/${city.slug}?when=${w.key}`}
-                scroll={false}
-                aria-current={w.key === key ? 'true' : undefined}
-                className={clsx(
-                  'flex-shrink-0 h-11 px-4 inline-flex items-center rounded-full border text-sm font-medium',
-                  w.key === key ? 'bg-ivory text-stage border-ivory' : 'border-[rgba(25,23,20,0.3)] hover:border-ivory'
-                )}
-              >
-                {w.label}
-                {w.key !== 'all' && w.to && (
-                  <span className={clsx('ml-2', w.key === key ? 'text-stage/75' : 'text-ivory/60')}>
-                    {formatShortDate(w.from)}–{formatShortDate(w.to)}
-                  </span>
-                )}
-              </Link>
-            ))}
+          <div>
+            <TripSearch
+              cities={[]}
+              fixedCity={city.slug}
+              defaultFrom={custom?.from ?? ''}
+              defaultTo={custom?.to ?? ''}
+              compact
+            />
           </div>
         </div>
 
@@ -137,7 +146,7 @@ export default async function CityPage({ params, searchParams }: Props) {
           {/* What's on in the window */}
           <section aria-labelledby="running">
             <h2 id="running" className="font-serif text-3xl mb-1">
-              {key === 'all' ? 'On stage' : `On stage · ${win.label.toLowerCase()}`}
+              {key === 'all' ? 'On stage' : custom ? `On stage · ${formatRange(custom.from, custom.to)}` : `On stage · ${win.label.toLowerCase()}`}
             </h2>
             <p className="text-sm text-ivory/70 mb-5">
               Run dates from each house — check the box office for the exact nights.
