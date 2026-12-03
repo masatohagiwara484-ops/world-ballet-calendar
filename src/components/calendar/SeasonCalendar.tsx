@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Picker from '@/components/ui/Picker'
 import {
   addMonths,
   endOfMonth,
@@ -510,22 +511,5 @@ function FilterSelect({
   onChange: (v: string) => void
   options: { value: string; label: string }[]
 }) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-[10px] tracking-[0.2em] uppercase text-ivory/38">
-        {label}
-      </span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="glass-pill bg-transparent px-5 py-2.5 text-sm text-ivory outline-none min-w-[10rem] cursor-pointer [&>option]:bg-stage-elevated [&>option]:text-ivory"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
+  return <Picker label={label} value={value} onChange={onChange} options={options} className="min-w-[12rem]" />
 }

@@ -3,31 +3,29 @@
 /**
  * TripSearch — the travel-site search: where, arrive, leave.
  *
- * With a city it opens that city's page filtered to the stay
- * (/cities/<slug>?from=&to=), where what's on and the hotel links are dated to
- * exactly those nights. Without a city it opens the season search for the same
- * dates (/search?start=&end=). Dates are optional: no dates → everything ahead.
+ * No native controls: the city list and the calendar are our own printed-
+ * programme popovers, so nothing is typed and nothing looks like the OS. Dates
+ * are picked on a calendar (tap arrive, then leave); the month/year heading
+ * opens a month-and-year grid for jumping ahead.
+ *
+ * With a city it opens /cities/<slug>?from=&to= (what's on and every partner
+ * link dated to that stay); without one, the season search for those dates.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import clsx from 'clsx'
+import { ChevronDown } from 'lucide-react'
+import { Calendar, addDays, pretty, todayISO, useDismiss } from '@/components/ui/Calendar'
 
 export interface TripCityOption {
   slug: string
   name: string
   country: string
   upcoming: number
+  region?: string
 }
 
-function iso(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
-function addDays(isoDate: string, n: number): string {
-  const d = new Date(`${isoDate}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + n)
-  return iso(d)
-}
-
+/* ---------- the search ---------- */
 export default function TripSearch({
   cities,
   fixedCity,
@@ -43,102 +41,200 @@ export default function TripSearch({
   compact?: boolean
 }) {
   const router = useRouter()
-  const today = useMemo(() => iso(new Date()), [])
+  const today = useMemo(() => todayISO(), [])
   const [city, setCity] = useState(fixedCity ?? '')
   const [from, setFrom] = useState(defaultFrom)
   const [to, setTo] = useState(defaultTo)
+  const [open, setOpen] = useState<null | 'city' | 'dates'>(null)
+  const [phase, setPhase] = useState<'from' | 'to'>('from')
   const [error, setError] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  useDismiss(open !== null, () => setOpen(null), box)
+
+  const chosen = cities.find((c) => c.slug === city)
+  const groups = useMemo(() => {
+    const m = new Map<string, TripCityOption[]>()
+    for (const c of cities) {
+      const k = c.region ?? 'Cities'
+      m.set(k, [...(m.get(k) ?? []), c])
+    }
+    return [...m]
+  }, [cities])
 
   // Quick picks fill both dates in one tap.
   const dow = new Date(`${today}T00:00:00Z`).getUTCDay()
   const fri = addDays(today, dow === 0 ? -2 : dow === 6 ? -1 : 5 - dow)
-  const weekendFrom = fri < today ? today : fri
   const presets = [
-    { label: 'This weekend', from: weekendFrom, to: addDays(fri, 2) },
+    { label: 'This weekend', from: fri < today ? today : fri, to: addDays(fri, 2) },
     { label: 'Next 7 days', from: today, to: addDays(today, 7) },
     { label: 'Next month', from: today, to: addDays(today, 30) },
   ]
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if ((from && !to) || (!from && to)) return setError('Add both dates, or leave both empty.')
-    if (from && to && to <= from) return setError('Leave after you arrive.')
+  function pick(d: string) {
     setError('')
-    const dates = from && to ? { from, to } : null
-    if (city) {
-      const q = dates ? `?from=${dates.from}&to=${dates.to}` : ''
-      router.push(`/cities/${city}${q}`)
+    if (phase === 'from' || !from || d <= from) {
+      setFrom(d)
+      setTo('')
+      setPhase('to')
     } else {
-      const q = dates ? `?start=${dates.from}&end=${dates.to}` : ''
-      router.push(`/search${q}`)
+      setTo(d)
+      setPhase('from')
+      setOpen(null)
     }
   }
 
-  const field = 'flex flex-col justify-center px-5 py-2.5 min-h-[64px]'
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (from && !to) {
+      setError('Choose when you leave.')
+      setPhase('to')
+      setOpen('dates')
+      return
+    }
+    setError('')
+    const dated = from && to
+    if (city) router.push(`/cities/${city}${dated ? `?from=${from}&to=${to}` : ''}`)
+    else router.push(`/search${dated ? `?start=${from}&end=${to}` : ''}`)
+  }
+
+  const field = 'flex flex-col items-start justify-center text-left px-5 py-2.5 min-h-[64px] w-full hover:bg-stage-raised transition-colors'
   const label = 'text-[11px] font-semibold tracking-[0.12em] uppercase text-gold'
-  const input =
-    'bg-transparent font-serif text-[20px] leading-tight text-ivory focus:outline-none w-full min-w-0 [color-scheme:light]'
+  const value = 'font-serif text-[20px] leading-tight'
 
   return (
     <form onSubmit={submit} aria-label="Plan a trip" className="w-full">
-      <div
-        className={clsx(
-          'border border-ivory bg-stage-elevated overflow-hidden rounded-[14px]',
-          // Where gets its own full row (city names are long); arrive · leave ·
-          // the button share the second. A city page asks only for dates.
-          'grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto]'
-        )}
-      >
-        {!fixedCity && (
-          <label className={clsx(field, 'sm:col-span-3 border-b border-[rgba(25,23,20,0.25)]')}>
-            <span className={label}>Where</span>
-            <select value={city} onChange={(e) => setCity(e.target.value)} className={clsx(input, 'cursor-pointer -ml-0.5')}>
-              <option value="">Anywhere</option>
-              {cities.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                  {c.upcoming > 0 ? ` · ${c.upcoming}` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className={clsx(field, 'border-b sm:border-b-0 sm:border-r border-[rgba(25,23,20,0.25)]')}>
-          <span className={label}>Arrive</span>
-          <input
-            type="date"
-            value={from}
-            min={today}
-            onChange={(e) => {
-              setFrom(e.target.value)
-              if (to && e.target.value && to <= e.target.value) setTo(addDays(e.target.value, 2))
-            }}
-            className={input}
-            aria-describedby="trip-search-hint"
-          />
-        </label>
-        <label className={clsx(field, 'border-b sm:border-b-0 border-[rgba(25,23,20,0.25)]')}>
-          <span className={label}>Leave</span>
-          <input
-            type="date"
-            value={to}
-            min={from ? addDays(from, 1) : today}
-            onChange={(e) => setTo(e.target.value)}
-            className={input}
-          />
-        </label>
-        <div className="p-2 flex">
+      <div ref={box} className="relative">
+        <div className="border border-ivory bg-stage-elevated overflow-hidden rounded-[14px] grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto]">
+          {!fixedCity && (
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={open === 'city'}
+              onClick={() => setOpen(open === 'city' ? null : 'city')}
+              className="sm:col-span-3 border-b border-[rgba(25,23,20,0.25)] flex items-center justify-between gap-4 text-left px-5 py-2.5 min-h-[64px] w-full hover:bg-stage-raised transition-colors"
+            >
+              <span className="flex flex-col items-start">
+                <span className={label}>Where</span>
+                <span className={value}>{chosen ? chosen.name : 'Anywhere'}</span>
+              </span>
+              <ChevronDown size={18} aria-hidden className={clsx('transition-transform', open === 'city' && 'rotate-180')} />
+            </button>
+          )}
           <button
-            type="submit"
-            className="w-full sm:w-auto min-h-[52px] px-7 rounded-full bg-gold text-stage text-base font-semibold hover:bg-gold-bright transition-colors whitespace-nowrap"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={open === 'dates' && phase === 'from'}
+            onClick={() => {
+              setPhase('from')
+              setOpen('dates')
+            }}
+            className={clsx(field, 'border-b sm:border-b-0 sm:border-r border-[rgba(25,23,20,0.25)]')}
           >
-            {fixedCity ? 'Update dates' : "Show what's on"}
+            <span className={label}>Arrive</span>
+            <span className={clsx(value, !from && 'text-ivory/55')}>{from ? pretty(from) : 'Add a date'}</span>
           </button>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={open === 'dates' && phase === 'to'}
+            onClick={() => {
+              setPhase(from ? 'to' : 'from')
+              setOpen('dates')
+            }}
+            className={clsx(field, 'border-b sm:border-b-0 border-[rgba(25,23,20,0.25)]')}
+          >
+            <span className={label}>Leave</span>
+            <span className={clsx(value, !to && 'text-ivory/55')}>{to ? pretty(to) : 'Add a date'}</span>
+          </button>
+          <div className="p-2 flex">
+            <button
+              type="submit"
+              className="w-full sm:w-auto min-h-[52px] px-7 rounded-full bg-gold text-stage text-base font-semibold hover:bg-gold-bright transition-colors whitespace-nowrap"
+            >
+              {fixedCity ? 'Update dates' : "Show what's on"}
+            </button>
+          </div>
         </div>
+
+        {/* City list */}
+        {open === 'city' && (
+          <div
+            role="listbox"
+            aria-label="Cities"
+            className="absolute z-50 left-0 right-0 sm:right-auto sm:w-[420px] mt-2 max-h-[420px] overflow-y-auto bg-stage-elevated border border-ivory rounded-[14px] shadow-[0_18px_48px_rgba(25,23,20,0.18)] py-2"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={!city}
+              onClick={() => {
+                setCity('')
+                setOpen(null)
+              }}
+              className={clsx('w-full flex items-center justify-between px-5 min-h-[52px] text-left hover:bg-stage-raised', !city && 'text-gold')}
+            >
+              <span className="font-serif text-xl">Anywhere</span>
+              <span className="text-xs text-ivory/70">All cities</span>
+            </button>
+            {groups.map(([region, list]) => (
+              <div key={region}>
+                <p className="px-5 pt-3 pb-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">{region}</p>
+                {list.map((c) => (
+                  <button
+                    key={c.slug}
+                    type="button"
+                    role="option"
+                    aria-selected={city === c.slug}
+                    onClick={() => {
+                      setCity(c.slug)
+                      setOpen(null)
+                    }}
+                    className={clsx(
+                      'w-full flex items-center justify-between gap-4 px-5 min-h-[52px] text-left hover:bg-stage-raised',
+                      city === c.slug && 'bg-stage-raised'
+                    )}
+                  >
+                    <span>
+                      <span className={clsx('block font-serif text-xl leading-tight', city === c.slug && 'text-gold')}>{c.name}</span>
+                      <span className="block text-xs text-ivory/70">{c.country}</span>
+                    </span>
+                    <span className="text-sm text-ivory/80 tabular-nums">{c.upcoming} ahead</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Calendar */}
+        {open === 'dates' && (
+          <div
+            role="dialog"
+            aria-label="Choose your dates"
+            className={clsx(
+              'absolute z-50 left-0 right-0 sm:right-auto sm:w-[360px] mt-2 bg-stage-elevated border border-ivory rounded-[14px] shadow-[0_18px_48px_rgba(25,23,20,0.18)]',
+              !fixedCity && 'sm:left-0'
+            )}
+          >
+            <Calendar
+              from={from}
+              to={to}
+              phase={phase}
+              onPick={pick}
+              onClear={() => {
+                setFrom('')
+                setTo('')
+                setPhase('from')
+                setError('')
+              }}
+              onDone={() => setOpen(null)}
+            />
+          </div>
+        )}
       </div>
 
       <div className={clsx('mt-3 flex flex-wrap items-center gap-2', compact && 'mt-2')}>
-        <span id="trip-search-hint" className="text-sm text-ivory/75 mr-1">
+        <span className="text-sm text-ivory/75 mr-1">
           {error ? <span className="text-gold font-medium" role="alert">{error}</span> : 'Quick dates'}
         </span>
         {presets.map((p) => (
@@ -149,6 +245,7 @@ export default function TripSearch({
               setFrom(p.from)
               setTo(p.to)
               setError('')
+              setOpen(null)
             }}
             className={clsx(
               'h-10 px-4 rounded-full border text-sm',
@@ -158,19 +255,6 @@ export default function TripSearch({
             {p.label}
           </button>
         ))}
-        {(from || to) && (
-          <button
-            type="button"
-            onClick={() => {
-              setFrom('')
-              setTo('')
-              setError('')
-            }}
-            className="h-10 px-3 text-sm underline underline-offset-4"
-          >
-            Any dates
-          </button>
-        )}
       </div>
     </form>
   )
