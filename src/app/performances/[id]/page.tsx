@@ -12,7 +12,7 @@ import { tripBundle, hotelsUrl } from '@/lib/affiliate'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { citySlug } from '@/lib/cities'
 import { parseCredits, slugify, workTitleKey } from '@/lib/normalize'
-import { venueAddress, directionsUrl } from '@/lib/venues'
+import { resolveVenue, directionsUrl } from '@/lib/venues'
 import { journal } from '@/data/journal'
 import type { PerformanceWithCompany } from '@/lib/types'
 
@@ -82,10 +82,12 @@ export default async function PerformancePage({ params }: Props) {
   const today = todayISO()
   const tt = ticketTarget(p, p.company)
   const ticket = bookingUrl(p)
-  const venue = p.venue ?? p.company.venue ?? null
-  // The stored address belongs to the company's main house; only show it when
-  // this run plays there (or names no other venue).
-  const address = !p.venue || p.venue === p.company.venue ? venueAddress(p.company.slug) : null
+  // Where the run actually plays: a room inside the main house keeps the
+  // house's address; another known building gets its own; anything else is
+  // named without an address rather than given the wrong one.
+  const place = resolveVenue(p.company.slug, p.company.venue, p.venue)
+  const venue = place.name
+  const address = place.address
   const placeQuery = [venue, address ?? p.company.city, p.company.country].filter(Boolean).join(', ')
 
   // The stay: two nights from the first night still ahead.
