@@ -1,12 +1,15 @@
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { getCompanies, getPerformances } from '@/lib/data'
-import SearchHero from '@/components/home/SearchHero'
 import CuratedRail from '@/components/home/CuratedRail'
-import CompanyRow, { CompanyTableHead } from '@/components/shared/CompanyRow'
-import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
-import { getCompanyStats } from '@/lib/company-stats'
+import TripSearch from '@/components/home/TripSearch'
 import NewsletterCapture from '@/components/audience/NewsletterCapture'
+import { getCompanyStats } from '@/lib/company-stats'
+import { getCityRows } from '@/lib/cities'
+import { cityTripContext } from '@/lib/trips'
+import { hotelsUrl } from '@/lib/affiliate'
+import { formatShortDate } from '@/components/shared/format'
+import { journal } from '@/data/journal'
 
 export const revalidate = 3600
 
@@ -21,26 +24,25 @@ function thisWeekRange(): { start: string; end: string } {
 export default async function HomePage() {
   const { start, end } = thisWeekRange()
 
-  const [companies, weekPerformances, featured, upcoming, stats] = await Promise.all([
+  const [companies, weekPerformances, featured, upcoming, stats, cityRows] = await Promise.all([
     getCompanies(),
     getPerformances({ start_date: start, end_date: end }),
     getPerformances({ featured_only: true }),
     getPerformances({ start_date: start }),
     getCompanyStats(),
+    getCityRows(),
   ])
 
-  // Prefer this-week runs; fall back to the earliest upcoming.
-  let strip = weekPerformances
-  if (strip.length === 0) strip = upcoming
-  strip = strip.slice(0, 5)
+  // This week: runs on stage in the next seven days (else the soonest ahead).
+  let week = weekPerformances
+  if (week.length === 0) week = upcoming
+  week = [...week].sort((a, b) => a.start_date.localeCompare(b.start_date)).slice(0, 6)
 
-  // Curated rail: the editor's hand-picks (is_featured) when they exist; otherwise
-  // a curated fallback of the soonest upcoming runs, one per company for variety,
-  // so the rail is never empty while real data exists but nothing is flagged yet.
+  // Opening soon: editor's picks when flagged, else the next first night at
+  // each house — never a run that is already playing.
   let curated = featured
   if (curated.length === 0) {
     const seen = new Set<string>()
-    // "Opening soon" means a first night still ahead — not a run already playing.
     curated = upcoming.filter((p) => {
       if (p.start_date < start) return false
       if (seen.has(p.company_id)) return false
@@ -50,123 +52,147 @@ export default async function HomePage() {
   }
   curated = curated.slice(0, 8)
 
-  // Busiest houses first — the teaser should lead with seasons people can book.
-  const teaser = [...companies]
-    .sort((a, b) => (stats[b.slug]?.upcoming ?? 0) - (stats[a.slug]?.upcoming ?? 0))
-    .slice(0, 6)
+  const ahead = Object.values(stats).reduce((n, s) => n + s.upcoming, 0)
+  const liveCities = cityRows.filter((r) => r.upcoming > 0)
+  const tripCities = liveCities.map((r) => ({
+    slug: r.city.slug,
+    name: r.city.name,
+    country: r.city.country,
+    upcoming: r.upcoming,
+  }))
+  const articles = journal.slice(0, 3)
 
   return (
-    <>
-      <SearchHero />
+    <main className="px-4 md:px-8 pt-24 md:pt-28">
+      <div className="max-w-7xl mx-auto">
+        {/* Above the fold: the promise + trip search | this week */}
+        <section className="grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:gap-14 pb-10 border-b border-ivory">
+          <div>
+            <p className="eyebrow mb-4">Ballet &amp; opera · {ahead} performances ahead</p>
+            <h1 className="font-serif text-[3.2rem] sm:text-7xl lg:text-[4.6rem] leading-[0.95] tracking-[-0.01em]">
+              The world&rsquo;s great stages.
+              <br />
+              <span className="italic text-gold">Worth the journey.</span>
+            </h1>
+            <p className="mt-5 mb-6 text-[17px] leading-relaxed text-ivory/80 max-w-xl">
+              Choose a city and your dates. We show what&rsquo;s on — every date checked with the house — and
+              the hotels and travel around it.
+            </p>
+            <TripSearch cities={tripCities} />
+          </div>
 
-      {/* Unmissable this season — the curated editorial rail (the moat).
-          Featured picks first; otherwise a curated fallback of upcoming runs.
-          Hidden entirely only when there is no performance data at all. */}
+          <aside aria-labelledby="this-week" className="lg:border-l lg:border-[rgba(25,23,20,0.25)] lg:pl-10">
+            <div className="flex items-baseline justify-between">
+              <h2 id="this-week" className="font-serif text-3xl">On stage this week</h2>
+              <Link href="/this-week" className="min-h-[44px] inline-flex items-center text-sm font-medium underline underline-offset-4 hover:text-gold">
+                All
+              </Link>
+            </div>
+            {week.length > 0 ? (
+              <ol className="border-t border-ivory mt-1">
+                {week.map((p) => (
+                  <li key={p.id}>
+                    <Link
+                      href={`/performances/${p.id}`}
+                      className="grid grid-cols-[64px_1fr_auto] gap-3 items-center py-3 border-b border-[rgba(25,23,20,0.16)] group"
+                    >
+                      <span className="text-[13px] font-semibold text-gold">
+                        {p.start_date > start ? formatShortDate(p.start_date) : 'Now'}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block font-serif text-xl leading-tight group-hover:text-gold transition-colors">{p.title}</span>
+                        <span className="block text-[13px] text-ivory/75 truncate">
+                          {p.company.name} · {p.company.city}
+                        </span>
+                      </span>
+                      <ArrowUpRight size={16} aria-hidden className="text-gold" />
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-4 text-ivory/75">The new season is being announced. Check back soon.</p>
+            )}
+          </aside>
+        </section>
+
+        {/* The numbers */}
+        <section aria-label="The catalogue" className="grid grid-cols-2 md:grid-cols-4 border-b border-ivory">
+          {[
+            { n: String(companies.length), l: 'houses, chosen for the journey' },
+            { n: String(ahead), l: 'performances ahead' },
+            { n: String(liveCities.length), l: 'cities with dates ahead' },
+            { n: '✓', l: 'every date checked with the house' },
+          ].map((x, i) => (
+            <div
+              key={x.l}
+              className={`py-5 ${i % 2 === 1 ? 'pl-5 border-l' : 'md:pl-5'} ${i === 2 ? 'md:border-l border-t md:border-t-0' : ''} ${i === 3 ? 'border-t md:border-t-0' : ''} ${i === 0 ? 'pl-0 md:pl-0' : ''} border-[rgba(25,23,20,0.2)]`}
+            >
+              <p className="font-serif text-4xl md:text-5xl leading-none">{x.n}</p>
+              <p className="mt-2 text-sm text-ivory/80">{x.l}</p>
+            </div>
+          ))}
+        </section>
+      </div>
+
+      {/* Opening soon — compact print tiles */}
       <CuratedRail performances={curated} handPicked={featured.length > 0} />
 
-      {/* This week on stage */}
-      <section aria-labelledby="this-week" className="px-4 md:px-8 pt-16 md:pt-24">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-end justify-between gap-4 mb-5">
-            <div>
-              <p className="eyebrow mb-2">On stage now</p>
-              <h2 id="this-week" className="font-serif text-4xl md:text-5xl leading-none">This week on stage</h2>
-            </div>
-            <div className="flex gap-5 shrink-0">
-              <Link href="/this-week" className="min-h-[44px] inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4 hover:text-gold">
-                Share this week
-              </Link>
-              <Link href="/calendar" className="hidden sm:inline-flex min-h-[44px] items-center gap-1 text-sm font-medium underline underline-offset-4 hover:text-gold">
-                Full calendar <ArrowUpRight size={14} aria-hidden />
-              </Link>
-            </div>
-          </div>
-          {strip.length > 0 ? (
-            <PerformanceList>
-              {strip.map((p) => (
-                <PerformanceRow key={p.id} performance={p} />
-              ))}
-            </PerformanceList>
-          ) : (
-            <p className="py-12 text-center text-ivory/75 border-t border-ivory">
-              The new season is being announced. Check back soon.
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* Companies teaser — the same rows as the directory */}
-      <section aria-labelledby="companies-teaser" className="px-4 md:px-8 pt-16 md:pt-24">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-end justify-between gap-4 mb-5">
-            <div>
-              <p className="eyebrow mb-2">Directory</p>
-              <h2 id="companies-teaser" className="font-serif text-4xl md:text-5xl leading-none">The companies</h2>
-            </div>
-            <Link href="/companies" className="min-h-[44px] inline-flex items-center text-sm font-medium underline underline-offset-4 hover:text-gold shrink-0">
-              All {companies.length} companies
+      <div className="max-w-7xl mx-auto">
+        {/* Where to go */}
+        <section aria-labelledby="where" className="pt-16 md:pt-20">
+          <div className="flex items-end justify-between gap-4 pb-3 border-b border-ivory">
+            <h2 id="where" className="font-serif text-4xl md:text-5xl leading-none">Where to go</h2>
+            <Link href="/cities" className="min-h-[44px] inline-flex items-center text-sm font-medium underline underline-offset-4 hover:text-gold shrink-0">
+              All {liveCities.length} cities
             </Link>
           </div>
-          <div className="border-t border-ivory">
-            <CompanyTableHead />
-            {teaser.map((company) => (
-              <CompanyRow key={company.id} company={company} stats={stats[company.slug]} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section
-        aria-label="How it works"
-        className="py-20 md:py-28 px-6 md:px-10"
-      >
-        <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {[
-              {
-                step: '01',
-                title: 'Search by one word',
-                body: 'Type a work, an artist, or a city — and see every matching performance we have verified.',
-              },
-              {
-                step: '02',
-                title: 'Filter the world',
-                body: 'Narrow results by date, price, discipline, company, or choreographer across every major stage.',
-              },
-              {
-                step: '03',
-                title: 'Follow & never miss',
-                body: 'Follow any work, artist, company or city and we’ll email you the moment new dates are announced.',
-              },
-            ].map((item) => (
-              <div key={item.step} className="glass-card specular p-10">
-                <p className="font-serif text-3xl text-gradient-gold mb-5">
-                  {item.step}
-                </p>
-                <h3 className="font-serif text-xl text-ivory mb-3">
-                  {item.title}
-                </h3>
-                <p className="text-ivory/62 text-sm leading-relaxed">
-                  {item.body}
-                </p>
+          <div className="grid md:grid-cols-3 md:gap-x-10">
+            {liveCities.slice(0, 6).map(({ city, upcoming: n, nextOpening }) => (
+              <div key={city.slug} className="flex items-center gap-3 py-4 border-b border-[rgba(25,23,20,0.16)]">
+                <Link href={`/cities/${city.slug}`} className="flex-1 min-w-0 group">
+                  <span className="block font-serif text-[26px] leading-tight group-hover:text-gold transition-colors">{city.name}</span>
+                  <span className="block text-[13px] text-ivory/75">
+                    {n} ahead{nextOpening ? ` · next ${formatShortDate(nextOpening.date)}` : ''}
+                  </span>
+                </Link>
+                <a
+                  href={hotelsUrl(cityTripContext(city))}
+                  target="_blank"
+                  rel="noopener noreferrer sponsored"
+                  className="h-11 px-4 inline-flex items-center gap-1 rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep"
+                >
+                  Stay <ArrowUpRight size={14} aria-hidden />
+                </a>
               </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* The Première Edit — top-of-funnel email capture */}
-      <section
-        aria-label="Subscribe to The Première Edit"
-        className="relative py-20 md:py-28 px-6 md:px-10 bg-stage-elevated"
-        style={{
-          backgroundImage:
-            'radial-gradient(ellipse at 50% 100%, rgba(160,122,63,0.08) 0%, transparent 60%)',
-        }}
-      >
-        <NewsletterCapture />
-      </section>
-    </>
+        {/* Journal + the Edit */}
+        <section className="pt-16 md:pt-20 grid gap-10 lg:grid-cols-[2fr_1fr]">
+          <div>
+            <div className="flex items-end justify-between gap-4 pb-3 border-b border-ivory">
+              <h2 className="font-serif text-4xl md:text-5xl leading-none">From the Journal</h2>
+              <Link href="/journal" className="min-h-[44px] inline-flex items-center text-sm font-medium underline underline-offset-4 hover:text-gold shrink-0">
+                All articles
+              </Link>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-6 pt-5">
+              {articles.map((a) => (
+                <Link key={a.slug} href={`/journal/${a.slug}`} className="group">
+                  <span className="eyebrow">{a.category}</span>
+                  <span className="block mt-2 font-serif text-2xl leading-tight group-hover:text-gold transition-colors">{a.title}</span>
+                  <span className="block mt-2 text-sm text-ivory/75 leading-relaxed">{a.dek}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+          <div>
+            <NewsletterCapture />
+          </div>
+        </section>
+      </div>
+    </main>
   )
 }
