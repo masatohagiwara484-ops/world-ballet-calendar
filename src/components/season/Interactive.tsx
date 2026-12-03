@@ -291,8 +291,12 @@ function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; toda
 
 /** The run's next published nights, or the honest "to be confirmed". */
 function NightsLine({ run, from }: { run: Run; from: string }) {
+  // Tonight's show drops off once its curtain is up — decided after mount, so
+  // the server-rendered panel and hydration never disagree about the clock.
+  const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => setNow(new Date()), [])
   const tz = timezoneOf(run.company.city, run.company.country_code)
-  const ahead = nightsIn(run, from, '9999-12-31')?.filter((n) => !isPastNight(n, tz)) ?? null
+  const ahead = nightsIn(run, from, '9999-12-31')?.filter((n) => !now || !isPastNight(n, tz, now)) ?? null
   if (!ahead) return <p className="mt-1 text-sm text-ivory/70">{NIGHTS_TBC} — check the box office for the exact nights.</p>
   if (!ahead.length) return null
   return (

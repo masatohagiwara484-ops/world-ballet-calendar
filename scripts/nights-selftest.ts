@@ -108,4 +108,11 @@ t('labels never imply nightly shows for unconfirmed runs', () => {
   assert.equal(nightsLabel(run, LONDON, new Date('2026-12-21T12:00:00Z')), 'Ended')
 })
 
+t('a run whose every night is cancelled reads "Cancelled", not "0 performances"', () => {
+  const off = { ...fallback, nights: [night('2026-12-12', '19:30', 'cancelled')] }
+  const s = nightState(off, LONDON, new Date('2026-12-01T12:00:00Z'))
+  assert.equal(s.cancelled, true)
+  assert.equal(nightsLabel(off, LONDON, new Date('2026-12-01T12:00:00Z')), 'Cancelled')
+})
+
 console.log(`\n✓ nights self-test passed (${passed} checks)`)

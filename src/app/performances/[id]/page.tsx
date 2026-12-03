@@ -203,7 +203,9 @@ export default async function PerformancePage({ params }: Props) {
               <dt><Label>When</Label></dt>
               <dd className="mt-1 font-serif text-2xl">{formatRange(p.start_date, p.end_date)}</dd>
               <dd className="mt-1 text-sm text-ivory/75">
-                {nights.confirmed ? (
+                {nights.cancelled ? (
+                  <span className="font-semibold text-gold">Cancelled by the house</span>
+                ) : nights.confirmed ? (
                   <>
                     <span className="font-semibold text-ivory">
                       {nights.total} {nights.total === 1 ? 'performance' : 'performances'} · {nights.remaining} remaining

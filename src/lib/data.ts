@@ -192,7 +192,7 @@ export async function getPerformances(
     return await queryPerformances(client, query, nightsEmbed)
   } catch (err) {
     // Migration 010 not applied yet: retry once without nights, and stop asking.
-    if (nightsEmbed && /performance_nights/i.test(errorText(err))) {
+    if (nightsEmbed && isNightsSchemaError(err)) {
       nightsEmbed = false
       try {
         return await queryPerformances(client, query, false)
@@ -203,6 +203,13 @@ export async function getPerformances(
     markUnreachable()
     return staticGetPerformances(query)
   }
+}
+
+/** Missing table/relationship/column/grant for performance_nights (migration 010 not applied). */
+function isNightsSchemaError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code
+  const text = errorText(err)
+  return /performance_nights|cast_members/i.test(text) || (!!code && ['PGRST200', '42P01'].includes(code) && /night/i.test(text))
 }
 
 function errorText(err: unknown): string {

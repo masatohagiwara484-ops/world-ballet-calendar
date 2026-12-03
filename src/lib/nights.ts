@@ -73,13 +73,19 @@ export interface NightState {
   past: PerformanceNight[]
   /** Every night is over (fallback: the run's end date has passed). */
   ended: boolean
+  /** The house published nights and has cancelled every one of them. */
+  cancelled: boolean
 }
 
 export function nightState(p: WithNights, tz: string | undefined, now: Date = new Date()): NightState {
   const nights = nightsOf(p)
   if (!nights) {
     const ended = p.end_date < venueNow(tz, now).date
-    return { confirmed: false, total: null, remaining: null, next: null, upcoming: [], past: [], ended }
+    return { confirmed: false, total: null, remaining: null, next: null, upcoming: [], past: [], ended, cancelled: false }
+  }
+  if (nights.length === 0) {
+    // Published, then every night cancelled — say so, never "0 performances".
+    return { confirmed: true, total: 0, remaining: 0, next: null, upcoming: [], past: [], ended: true, cancelled: true }
   }
   const past = nights.filter((n) => isPastNight(n, tz, now))
   const upcoming = nights.filter((n) => !isPastNight(n, tz, now))
@@ -91,6 +97,7 @@ export function nightState(p: WithNights, tz: string | undefined, now: Date = ne
     upcoming,
     past,
     ended: upcoming.length === 0,
+    cancelled: false,
   }
 }
 
@@ -124,6 +131,7 @@ export function nightTime(n: PerformanceNight): string | null {
 export function nightsLabel(p: WithNights, tz: string | undefined, now: Date = new Date()): string {
   const s = nightState(p, tz, now)
   if (!s.confirmed) return NIGHTS_TBC
+  if (s.cancelled) return 'Cancelled'
   const word = (k: number) => (k === 1 ? 'night' : 'nights')
   if (s.ended) return 'Ended'
   if (s.remaining === s.total) return `${s.total} ${word(s.total!)}`

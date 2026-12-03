@@ -138,6 +138,8 @@ create index on performance_nights (date);
    upcoming runs have nights, times and cast — the launch gate below.
 
 The approval gate is unchanged: nights publish only after owner approval.
+Every approval path that publishes nights must `revalidatePath` the run's
+`/performances/[id]` and `/calendar`, so counts are never an hour stale.
 
 ## 6. Shared derivation — one source of truth / 同期の仕組み
 
