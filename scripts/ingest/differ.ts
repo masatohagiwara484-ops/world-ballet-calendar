@@ -20,6 +20,12 @@ export interface DiffOutcome {
   cancelled: IngestPerformance[]
   /** Tally per change_kind for the Telegram digest / run summary. */
   counts: Record<ChangeKind, number>
+  /**
+   * Upcoming PENDING rows (never published) absent this run. Not cancellations —
+   * nothing to take down — but they must not sit in the queue to be approved
+   * later: the caller debounces them like a cancellation and then rejects them.
+   */
+  vanished: string[]
 }
 
 /** Classify one incoming row against its existing counterpart (if any). */
@@ -121,9 +127,14 @@ export function diffRun(
   //     2002–2015 "Ballet extra" rows, Hamburg's year-0026 rows) re-surfaced as
   //     "cancelled" on every single run.
   const cancelled: IngestPerformance[] = []
+  const vanished: string[] = []
   for (const [id, ex] of existing) {
     if (seen.has(id)) continue
     if ((ex.end_date ?? ex.start_date) < today) continue
+    if (ex.review_status === 'pending') {
+      vanished.push(id)
+      continue
+    }
     if (ex.review_status && ex.review_status !== 'published') continue
     counts.cancelled += 1
     cancelled.push({
@@ -144,5 +155,5 @@ export function diffRun(
     })
   }
 
-  return { rows, cancelled, counts }
+  return { rows, cancelled, counts, vanished }
 }

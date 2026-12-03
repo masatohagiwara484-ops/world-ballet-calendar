@@ -195,14 +195,24 @@ async function dedupeWorkSlugs(
   works: Array<Record<string, unknown>>
 ): Promise<Array<Record<string, unknown>>> {
   if (!works.length) return works
-  const slugs = [...new Set(works.map((w) => String(w.slug)))]
-  const { data, error } = await client.from('works').select('id, slug').in('slug', slugs)
+  // Candidate slugs per work: base, base-kind, base-kind-2 … -4. Fetch the owners
+  // of ALL candidates at once so a suffixed slug is never handed to a work when
+  // another work (in the DB or earlier in this batch) already holds it.
+  const candidates = (w: Record<string, unknown>) => {
+    const base = String(w.slug)
+    const withKind = `${base}-${String(w.kind)}`
+    return [base, withKind, `${withKind}-2`, `${withKind}-3`, `${withKind}-4`]
+  }
+  const all = [...new Set(works.flatMap(candidates))]
+  const { data, error } = await client.from('works').select('id, slug').in('slug', all)
   if (error || !data) return works // table missing / transient — safe() reports it
-  const ownerOfSlug = new Map((data as { id: string; slug: string }[]).map((r) => [r.slug, r.id]))
+  const owner = new Map((data as { id: string; slug: string }[]).map((r) => [r.slug, r.id]))
   return works.map((w) => {
-    const owner = ownerOfSlug.get(String(w.slug))
-    if (!owner || owner === w.id) return w
-    return { ...w, slug: `${String(w.slug)}-${String(w.kind)}` }
+    const id = String(w.id)
+    const slug = candidates(w).find((c) => !owner.has(c) || owner.get(c) === id)
+    if (!slug) return w // pathological — let safe() report the clash
+    owner.set(slug, id)
+    return slug === w.slug ? w : { ...w, slug }
   })
 }
 

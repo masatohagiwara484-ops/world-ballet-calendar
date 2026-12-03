@@ -50,7 +50,7 @@ const NON_VIEWABLE_TITLE =
 // advent calendars, family mornings, chamber-music recitals (not ballet/opera),
 // and short house-series names that are never a staged work on their own.
 const NON_SHOW_EVENT =
-  /public training|open(es)? (studio|training)|offenes training|pre[- ]?performance talks?|\btalks\b|einf[üu]hrung(svortrag)?\b|adventskalender|advent calendar|family morning|familienvormittag|chamber music|kammermusik|^\s*(forum|tanztanz|ballettwerkstatt|matinee)\s*$/i
+  /public training|open(es)? (studio|training)|offenes training|pre[- ]?performance talks?|\btalks\b|^\s*(werk)?einf[üu]hrung(svortrag)?\b|adventskalender|advent calendar|family morning|familienvormittag|chamber music|kammermusik|^\s*(forum|tanztanz|ballettwerkstatt|matinee)\s*$/i
 
 /** Ballet / shared RBO events that must not appear under the Royal Opera. */
 export const ROYAL_OPERA_BALLET_TITLE =
@@ -72,7 +72,7 @@ export function isNonPerformance(title: string): boolean {
  * Ballet). Keyed by company slug; extend as new guests appear.
  */
 const GUEST_COMPANY_TITLE: Record<string, RegExp> = {
-  'royal-ballet': /ballet black|london city ballet|\bgala\b.*\bguest|guest company|visiting company/i,
+  'royal-ballet': /ballet black|london city ballet|guest company|visiting company/i,
 }
 
 /** True when a row should be dropped from the given company (editorial rules). */

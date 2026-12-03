@@ -83,6 +83,26 @@ into an efficient weekly workflow with no wasted runs.
 - **`npm run ingest:compare`**：保存済みの入力で複数モデルを比較し、根拠を持ってモデルを選ぶ。
 - セルフテスト追加（根拠検証、フィルタ、終演の中止判定、月URL）— すべて合格。
 
+### Review follow-up / レビュー指摘の反映
+
+**EN:** A `code_reviewer` pass found no blockers; seven fixes applied:
+pending rows the house stops listing are debounced and rejected (they could
+otherwise be approved later); a **partial read** (refusal, failed or cut-off
+chunk) no longer counts absences, so it can't cancel live rows, and marks the
+house THIN; grounding now rejects a fabricated quote and a date whose day is not
+in the quote; refusals retry on the previous model (server-side fallback);
+the max_tokens split can't drop a tail; "gala … guest" and in-title "Einführung"
+no longer drop real shows; the health report is written only by real crawls and
+merged, so `--retry` keeps the full picture. Work-slug de-duplication also
+checks the suffixed slug.
+
+**JA:** `code_reviewer` の確認でブロッカーは無し。7件を修正：掲載が消えた未承認行は
+猶予後に却下（後から誤承認されないように）。**部分的な読み取り**（拒否・失敗・出力切れ）
+では「消えた」と数えず公開中の行を中止扱いにしない（館は THIN 表示）。根拠検証は
+偽の引用と、引用に無い日付を拒否。拒否時は前世代モデルで自動再試行。出力切れ分割で
+末尾を失わない。「ガラ…ゲスト」や題名中の「Einführung」で本物の公演を落とさない。
+健全性レポートは実クロール時のみ保存し統合（`--retry` 後も全体像を保持）。
+
 ---
 
 ## 3. Not done yet / 未対応

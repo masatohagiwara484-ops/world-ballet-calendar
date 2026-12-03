@@ -55,7 +55,10 @@ const MAX_CHUNKS = 16
 /** Model for extraction. Override per run: INGEST_MODEL=claude-sonnet-5-5 … */
 export const LLM_MODEL = process.env.INGEST_MODEL || 'claude-opus-5-5'
 /** Effort for the current model generation (ignored by Haiku 4.5). */
-const LLM_EFFORT = (process.env.INGEST_EFFORT || 'medium') as 'low' | 'medium' | 'high'
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+const LLM_EFFORT: (typeof EFFORTS)[number] = (EFFORTS as readonly string[]).includes(process.env.INGEST_EFFORT ?? '')
+  ? (process.env.INGEST_EFFORT as (typeof EFFORTS)[number])
+  : 'medium'
 /** Haiku 4.5 is the only supported model that still takes temperature and no effort. */
 const isLegacyModel = (model: string) => /^claude-haiku-4/.test(model)
 
@@ -108,6 +111,23 @@ export interface LlmContext {
   debugKey?: string
   /** Model override (the compare script runs several on the same text). */
   model?: string
+  /**
+   * Filled in by the extractor: `partial` is true when any part of the page was
+   * NOT read (refusal, failed chunk, cut-off answer, chunk cap). The caller must
+   * then not treat missing rows as gone — a partial read is not a listing.
+   */
+  outcome?: LlmOutcome
+}
+
+export interface LlmOutcome {
+  partial: boolean
+  reasons: string[]
+}
+
+function markPartial(ctx: LlmContext, reason: string): void {
+  if (!ctx.outcome) return
+  ctx.outcome.partial = true
+  if (!ctx.outcome.reasons.includes(reason)) ctx.outcome.reasons.push(reason)
 }
 
 /** Lowercase, strip accents/punctuation, collapse whitespace — for grounding checks. */
@@ -120,10 +140,24 @@ export function foldText(s: string): string {
     .trim()
 }
 
-/** True when the row's evidence (or at least its title) occurs in the source chunk. */
-export function isGrounded(row: { title: string; evidence?: string }, foldedChunk: string): boolean {
+/**
+ * True when the row is traceable to the source chunk:
+ *   • quoted evidence present → it must occur verbatim (folded) in the chunk AND
+ *     contain the start day-of-month, so a real title can't carry an invented date;
+ *   • evidence missing/too short → fall back to the title occurring in the chunk.
+ */
+export function isGrounded(
+  row: { title: string; evidence?: string; start_date?: string },
+  foldedChunk: string
+): boolean {
   const ev = foldText(row.evidence ?? '')
-  if (ev.length >= 6 && foldedChunk.includes(ev)) return true
+  if (ev.length >= 6) {
+    if (!foldedChunk.includes(ev)) return false
+    const iso = /^\d{4}-\d{2}-(\d{2})$/.exec((row.start_date ?? '').trim())
+    if (!iso) return true
+    const day = String(parseInt(iso[1], 10))
+    return new RegExp(`(?<!\\d)0?${day}(?!\\d)`).test(ev)
+  }
   const title = foldText(row.title)
   return title.length >= 3 && foldedChunk.includes(title)
 }
@@ -313,6 +347,12 @@ function preamble(ctx: LlmContext): string {
   return lines.length ? `${lines.join('\n')}\n\n--- PAGE TEXT ---\n` : ''
 }
 
+/** Previous-generation model each current model falls back to on a refusal. */
+const FALLBACK_MODEL: Record<string, string> = {
+  'claude-opus-5-5': 'claude-opus-4-8',
+  'claude-sonnet-5-5': 'claude-sonnet-5',
+}
+
 /** Running counters for the end-of-source log line. */
 interface ChunkStats {
   ungrounded: number
@@ -336,8 +376,14 @@ async function extractChunk(
 ): Promise<RawPerformance[]> {
   const model = ctx.model ?? LLM_MODEL
   const legacy = isLegacyModel(model)
-  const res = await anthropic.messages.create({
+  // Server-side fallback: if a safety classifier declines a chunk on the current
+  // Opus/Sonnet, the API re-runs it on the previous model instead of losing it.
+  const fallbackModel = FALLBACK_MODEL[model]
+  const res = await anthropic.beta.messages.create({
     model,
+    ...(fallbackModel
+      ? { betas: ['server-side-fallback-2026-06-01'], fallbacks: [{ model: fallbackModel }] }
+      : {}),
     // Thinking counts against this on current models; 16k stays under the SDK's
     // non-streaming timeout and fits a 20k-char chunk's rows with room to spare.
     max_tokens: 16000,
@@ -355,12 +401,16 @@ async function extractChunk(
   if (res.stop_reason === 'refusal') {
     stats.refusals += 1
     console.warn(`  ! model declined a chunk (${content.length} chars) — rows in it were not read`)
+    markPartial(ctx, 'refusal')
     return []
   }
   if (res.stop_reason === 'max_tokens') {
     if (depth > 0 && content.length > 2000) {
       stats.splits += 1
-      const half = chunk(content, Math.ceil(content.length / 2) + 200, 2)
+      // maxChunks 4, not 2: chunk() cuts back to the last space, and text with
+      // few spaces (Japanese, long URLs) could otherwise leave a tail unread.
+      const half = chunk(content, Math.ceil(content.length / 2) + 200, 4)
+      if (half.reduce((n, h) => n + h.length, 0) < content.length) markPartial(ctx, 'split lost text')
       const out: RawPerformance[] = []
       for (const h of half) {
         out.push(...(await extractChunk(anthropic, h, companySlug, baseUrl, ctx, stats, depth - 1)))
@@ -368,6 +418,7 @@ async function extractChunk(
       return out
     }
     console.warn(`  ! chunk hit max_tokens and cannot be split further — its rows were dropped`)
+    markPartial(ctx, 'cut-off answer')
     return []
   }
 
@@ -379,6 +430,7 @@ async function extractChunk(
     parsed = result.data
   } catch (err) {
     console.warn(`  ! unparseable model output: ${err instanceof Error ? err.message : String(err)}`)
+    markPartial(ctx, 'unparseable output')
     return []
   }
 
@@ -462,6 +514,7 @@ export async function extractFromText(
       `  ! chunk cap hit: only ${covered}/${content.length} chars sent to the model ` +
         `— the END of this listing was NOT read. Raise MAX_CHUNKS or narrow the page.`
     )
+    markPartial(ctx, 'chunk cap')
   }
 
   const all: RawPerformance[] = []
@@ -472,6 +525,7 @@ export async function extractFromText(
     } catch (err) {
       // One bad chunk must not lose the others — log and keep going.
       console.warn(`  ! chunk extraction failed: ${err instanceof Error ? err.message : String(err)}`)
+      markPartial(ctx, 'chunk failed')
     }
   }
 

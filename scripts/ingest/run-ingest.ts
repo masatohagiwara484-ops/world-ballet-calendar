@@ -33,7 +33,7 @@ import { extractFeed, type FeedKind } from './extract-feed'
 import { extractWpCalendar } from './extract-wp-calendar'
 import { extractJsonApi, type JsonApiConfig } from './extract-json-api'
 import { isExcludedForCompany, ROYAL_OPERA_BALLET_TITLE } from './filters'
-import { extractWithLlm, foldText, isGrounded, LLM_CONFIDENCE } from './extract-llm'
+import { extractWithLlm, foldText, isGrounded, LLM_CONFIDENCE, type LlmOutcome } from './extract-llm'
 import { renderPage, renderPages } from './fetch-browser'
 import {
   getWriter,
@@ -556,9 +556,10 @@ async function extract(
   src: SourceConfig,
   content: string,
   existing: Map<string, ExistingRow> = new Map()
-): Promise<{ raws: RawPerformance[]; confidence: number }> {
+): Promise<{ raws: RawPerformance[]; confidence: number; outcome?: LlmOutcome }> {
   let raws: RawPerformance[]
   let confidence: number
+  let outcome: LlmOutcome | undefined
   if (src.kind === 'wp-ajax') {
     raws = extractWpCalendar(content, src.companySlug, src.wpAjax!.categoryLabel)
     confidence = 1
@@ -581,10 +582,12 @@ async function extract(
     rows.sort((a, b) => Number(b.review_status === 'published') - Number(a.review_status === 'published'))
     const knownTitles = [...new Set(rows.map((r) => r.title as string))]
     const debugKey = sourceLabel(src)
+    outcome = { partial: false, reasons: [] }
     raws = await extractWithLlm(content, src.companySlug, src.url, {
       companyName: companies.find((c) => c.slug === src.companySlug)?.name,
       knownTitles,
       debugKey,
+      outcome,
     })
     confidence = LLM_CONFIDENCE
   }
@@ -594,7 +597,7 @@ async function extract(
   if (src.performanceKind) {
     for (const r of raws) if (!r.kind) r.kind = src.performanceKind
   }
-  return { raws, confidence }
+  return { raws, confidence, outcome }
 }
 
 const companyIdMap = () => new Map(companies.map((c) => [c.slug, c.id]))
@@ -759,7 +762,7 @@ function noteHealth(src: SourceConfig, status: HealthStatus, note: string, runs:
 }
 
 /** Print the health table and persist it for the repair step. */
-async function reportHealth(runId: string): Promise<void> {
+async function reportHealth(runId: string, persist: boolean): Promise<void> {
   if (!healthRows.length) return
   const order: Record<HealthStatus, number> = { FAIL: 0, THIN: 1, OK: 2, CACHED: 3 }
   const rows = [...healthRows].sort((a, b) => order[a.status] - order[b.status] || a.source.localeCompare(b.source))
@@ -775,12 +778,25 @@ async function reportHealth(runId: string): Promise<void> {
   const n = (s: HealthStatus) => rows.filter((r) => r.status === s).length
   console.log(`
 OK ${n('OK')} · THIN ${n('THIN')} · FAIL ${n('FAIL')} · CACHED ${n('CACHED')}`)
+  // Only real crawls update the report --retry reads; a fixture run would
+  // otherwise overwrite it with offline results.
+  if (!persist) return
   try {
-    const { writeFile, mkdir } = await import('node:fs/promises')
+    const { writeFile, readFile, mkdir } = await import('node:fs/promises')
     const dir = new URL('./.reports/', import.meta.url)
     await mkdir(dir, { recursive: true })
+    // MERGE into the latest report: a --retry or single-source run updates its
+    // houses and keeps every other house's last known state.
+    let merged = rows
+    try {
+      const prev = JSON.parse(await readFile(new URL('health-latest.json', dir), 'utf8')) as { rows: HealthRow[] }
+      const fresh = new Set(rows.map((r) => r.source))
+      merged = [...prev.rows.filter((r) => !fresh.has(r.source)), ...rows]
+    } catch {
+      /* first report */
+    }
+    await writeFile(new URL('health-latest.json', dir), JSON.stringify({ runId, rows: merged }, null, 2), 'utf8')
     const body = JSON.stringify({ runId, rows }, null, 2)
-    await writeFile(new URL('health-latest.json', dir), body, 'utf8')
     await writeFile(new URL(`health-${runId}.json`, dir), body, 'utf8')
     console.log('Saved → scripts/ingest/.reports/health-latest.json')
   } catch {
@@ -877,10 +893,13 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // Extract → normalize.
   let raws: RawPerformance[]
   let confidence: number
+  // Set when the LLM did not read the whole page — missing rows prove nothing then.
+  let partialRead: string | null = null
   try {
     const r = await extract(src, content, existing)
     raws = r.raws
     confidence = r.confidence
+    partialRead = r.outcome?.partial ? r.outcome.reasons.join(', ') : null
   } catch (err) {
     console.warn(`  ! extraction threw (${msg(err)}); skipping.`)
     noteHealth(src, 'FAIL', `extraction threw: ${msg(err).slice(0, 80)}`)
@@ -914,8 +933,12 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
 
   noteHealth(
     src,
-    'OK',
-    [rejected.length ? `${rejected.length} rejected` : '', dropped ? `${dropped} junk dropped` : '']
+    partialRead ? 'THIN' : 'OK',
+    [
+      partialRead ? `PARTIAL READ (${partialRead})` : '',
+      rejected.length ? `${rejected.length} rejected` : '',
+      dropped ? `${dropped} junk dropped` : '',
+    ]
       .filter(Boolean)
       .join(', '),
     kept
@@ -949,7 +972,7 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   const resolved = resolveEntities(companies, kept, base)
 
   // Diff against the DB snapshot for this source (empty offline → all 'new').
-  const { rows, cancelled, counts } = diffRun(resolved.performances, existing)
+  const { rows, cancelled, counts, vanished } = diffRun(resolved.performances, existing)
 
   console.log(
     `  diff: new=${counts.new} date-changed=${counts['date-changed']} ` +
@@ -983,11 +1006,30 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // missing MISS_THRESHOLD runs in a row — so a single flaky render can't
   // un-publish a real, still-running show.
   await markSeen(writer, rows.map((r) => r.id))
-  const cancelIds = await bumpMisses(
-    writer,
-    cancelled.map((c) => ({ id: c.id, miss_count: existing.get(c.id)?.miss_count })),
-    MISS_THRESHOLD
-  )
+  // A PARTIAL read (refused / failed / cut-off chunk) can't prove a row is gone:
+  // skip the miss streak entirely rather than count a blind spot as an absence.
+  let cancelIds: string[] = []
+  if (partialRead) {
+    console.warn(`  ! partial read (${partialRead}) — absences NOT counted this run`)
+  } else {
+    cancelIds = await bumpMisses(
+      writer,
+      cancelled.map((c) => ({ id: c.id, miss_count: existing.get(c.id)?.miss_count })),
+      MISS_THRESHOLD
+    )
+    // Pending rows the house stopped listing: same debounce, then rejected
+    // directly — they were never live, so there is nothing to announce, but
+    // left pending they could be approved later as if still on sale.
+    const goneIds = await bumpMisses(
+      writer,
+      vanished.map((id) => ({ id, miss_count: existing.get(id)?.miss_count })),
+      MISS_THRESHOLD
+    )
+    if (goneIds.length) {
+      await rejectIds(writer, goneIds)
+      console.log(`  · rejected ${goneIds.length} pending row(s) no longer listed by the house`)
+    }
+  }
   await markCancelledPending(writer, cancelIds)
   const cancelledNow = cancelled.filter((c) => cancelIds.includes(c.id))
   const heldCount = cancelled.length - cancelledNow.length
@@ -1022,6 +1064,7 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
         start_date: r.start_date,
         end_date: r.end_date,
         change_kind: r.change_kind ?? 'new',
+        company_slug: src.companySlug,
       }))
     )
     await publishIds(writer, safeIds)
@@ -1173,7 +1216,11 @@ function selftest(): void {
     ['p-live', { id: 'p-live', content_hash: 'x', start_date: '2027-04-01', end_date: '2027-04-09', price_range: null, review_status: 'published' }],
   ])
   const gone = diffRun([], absent, '2026-12-03')
-  const goneOk = gone.cancelled.length === 1 && gone.cancelled[0].id === 'p-live'
+  const goneOk =
+    gone.cancelled.length === 1 &&
+    gone.cancelled[0].id === 'p-live' &&
+    // the upcoming pending row is not a cancellation, but IS reported as vanished
+    gone.vanished.join(',') === 'p-pending'
   console.log(
     goneOk
       ? '  ✓ ended / never-published rows are not reported as cancellations'
@@ -1184,8 +1231,13 @@ function selftest(): void {
   const page = foldText('Giselle · 13 Oct – 2 Nov 2026 (link: https://x/giselle) Le Corsaire 5.–19. März 2027')
   const groundOk =
     isGrounded({ title: 'Giselle', evidence: 'Giselle · 13 Oct – 2 Nov 2026' }, page) &&
-    isGrounded({ title: 'Le Corsaire', evidence: 'Le Corsaire 5.–19. März' }, page) &&
-    !isGrounded({ title: 'Swan Lake', evidence: 'Swan Lake 1 Dec 2026' }, page)
+    isGrounded({ title: 'Le Corsaire', evidence: 'Le Corsaire 5.–19. März', start_date: '2027-03-05' }, page) &&
+    isGrounded({ title: 'Giselle', evidence: 'Giselle · 13 Oct', start_date: '2026-10-13' }, page) &&
+    !isGrounded({ title: 'Swan Lake', evidence: 'Swan Lake 1 Dec 2026' }, page) &&
+    // real title, quoted text found, but the date is invented → rejected
+    !isGrounded({ title: 'Giselle', evidence: 'Giselle · 13 Oct', start_date: '2026-10-20' }, page) &&
+    // real title, fabricated quote → rejected (no title-only fallback)
+    !isGrounded({ title: 'Giselle', evidence: 'Giselle · 20 Oct 2026' }, page)
   console.log(groundOk ? '  ✓ ungrounded LLM rows are rejected, grounded ones kept' : '  ✗ grounding check FAILED')
 
   // Editorial filters: junk events and visiting companies are dropped, shows kept.
@@ -1196,7 +1248,10 @@ function selftest(): void {
     isExcludedForCompany('royal-ballet', 'Ballet Black: Heritage') &&
     !isExcludedForCompany('royal-ballet', 'The Nutcracker') &&
     !isExcludedForCompany('x', 'Uraufführung: Neue Werke') &&
-    !isExcludedForCompany('x', 'Relaxed Performance: The Nutcracker')
+    !isExcludedForCompany('x', 'Relaxed Performance: The Nutcracker') &&
+    !isExcludedForCompany('royal-ballet', 'Royal Ballet Gala with guest artists') &&
+    !isExcludedForCompany('x', 'Schwanensee – mit Einführung') &&
+    isExcludedForCompany('x', 'Werkeinführung')
   console.log(filterOk ? '  ✓ junk events and visiting companies are filtered, shows kept' : '  ✗ editorial filter FAILED')
 
   // Month-paged calendars: the template expands across the year boundary.
@@ -1290,7 +1345,7 @@ async function main(): Promise<void> {
   // End-of-run report — one Telegram message so the owner sees the whole crawl
   // at a glance (auto-published, pending, skipped, errors).
   console.log(`\n=== run ${runId} summary ===\n${summary.join('\n')}`)
-  await reportHealth(runId)
+  await reportHealth(runId, args.live || args.local)
   if (args.live || args.local) {
     const chatId = telegramOff ? null : process.env.TELEGRAM_CHAT_ID
     if (chatId) {
