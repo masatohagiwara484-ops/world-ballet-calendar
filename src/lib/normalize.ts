@@ -69,7 +69,7 @@ export function parseCredits(raw?: string): ParsedCredit[] {
   const LEADING_ATTR = /^(?:after|d['’]apr[eè]s|nach)\s+/i
   const pushNames = (segment: string, isAfter: boolean) => {
     segment
-      .split(/\s*(?:,|&|\/| and | with | y | et )\s*/i)
+      .split(/\s*(?:,|&|\/|\|| and | with | y | et )\s*/i)
       .map((n) => n.trim())
       .map((n) => {
         // A leading "after" survives when the whole credit only names a source

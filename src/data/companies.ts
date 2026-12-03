@@ -28,6 +28,7 @@ export const companies: Company[] = [
     lat: 51.5129,
     lng: -0.1219,
     venue: 'Royal Opera House',
+    address: 'Bow Street, London WC2E 9DD',
     website: 'https://www.rbo.org.uk',
     instagram: 'royalballet',
     description_short:
@@ -48,6 +49,7 @@ export const companies: Company[] = [
     lat: 51.5129,
     lng: -0.1219,
     venue: 'Royal Opera House',
+    address: 'Bow Street, London WC2E 9DD',
     website: 'https://www.rbo.org.uk',
     instagram: 'royaloperahouse',
     description_short:
@@ -69,6 +71,7 @@ export const companies: Company[] = [
     lat: 48.8720,
     lng: 2.3316,
     venue: 'Palais Garnier',
+    address: "Place de l'Opéra, 75009 Paris",
     website: 'https://www.operadeparis.fr',
     instagram: 'balletoperadeparis',
     description_short:
@@ -90,6 +93,7 @@ export const companies: Company[] = [
     lat: 48.8520,
     lng: 2.3700,
     venue: 'Opéra Bastille',
+    address: 'Place de la Bastille, 75012 Paris',
     website: 'https://www.operadeparis.fr',
     instagram: 'operadeparis',
     description_short:
@@ -111,6 +115,7 @@ export const companies: Company[] = [
     lat: 55.7602,
     lng: 37.6186,
     venue: 'Bolshoi Theatre',
+    address: 'Teatralnaya Square 1, Moscow',
     website: 'https://www.bolshoi.ru',
     instagram: 'bolshoi_theatre',
     description_short:
@@ -132,6 +137,7 @@ export const companies: Company[] = [
     lat: 59.9258,
     lng: 30.2960,
     venue: 'Mariinsky Theatre',
+    address: 'Teatralnaya Square 1, Saint Petersburg',
     website: 'https://www.mariinsky.ru',
     instagram: 'mariinsky.theatre',
     description_short:
@@ -152,6 +158,7 @@ export const companies: Company[] = [
     lat: 40.7128,
     lng: -73.9840,
     venue: 'Metropolitan Opera House',
+    address: '30 Lincoln Center Plaza, New York, NY 10023',
     website: 'https://www.abt.org',
     instagram: 'abtofficial',
     description_short:
@@ -172,6 +179,7 @@ export const companies: Company[] = [
     lat: 40.7725,
     lng: -73.9835,
     venue: 'David H. Koch Theater',
+    address: '20 Lincoln Center Plaza, New York, NY 10023',
     website: 'https://www.nycballet.com',
     instagram: 'nycballet',
     description_short:
@@ -192,6 +200,7 @@ export const companies: Company[] = [
     lat: 40.7128,
     lng: -73.9840,
     venue: 'Metropolitan Opera House',
+    address: '30 Lincoln Center Plaza, New York, NY 10023',
     website: 'https://www.metopera.org',
     instagram: 'metopera',
     description_short:
@@ -213,6 +222,7 @@ export const companies: Company[] = [
     lat: 45.4674,
     lng: 9.1895,
     venue: 'Teatro alla Scala',
+    address: 'Via Filodrammatici 2, 20121 Milan',
     website: 'https://www.teatroallascala.org',
     instagram: 'teatroallascala',
     description_short:
@@ -234,6 +244,7 @@ export const companies: Company[] = [
     lat: 48.2031,
     lng: 16.3690,
     venue: 'Wiener Staatsoper',
+    address: 'Opernring 2, 1010 Vienna',
     website: 'https://www.wiener-staatsoper.at',
     instagram: 'wienerstaatsoper',
     description_short:
@@ -255,6 +266,7 @@ export const companies: Company[] = [
     lat: 48.2031,
     lng: 16.3690,
     venue: 'Wiener Staatsoper',
+    address: 'Opernring 2, 1010 Vienna',
     website: 'https://www.wiener-staatsballett.at',
     instagram: 'wienerstaatsballett',
     description_short:
@@ -276,6 +288,7 @@ export const companies: Company[] = [
     lat: 48.1396,
     lng: 11.5790,
     venue: 'Nationaltheater München',
+    address: 'Max-Joseph-Platz 2, 80539 Munich',
     website: 'https://www.staatsoper.de',
     instagram: 'bayerischestaatsoper',
     description_short:
@@ -297,6 +310,7 @@ export const companies: Company[] = [
     lat: 48.7799,
     lng: 9.1857,
     venue: 'Stuttgart State Theatre',
+    address: 'Oberer Schlossgarten 6, 70173 Stuttgart',
     website: 'https://www.stuttgart-ballet.de',
     instagram: 'stuttgartballet',
     description_short:
@@ -318,6 +332,7 @@ export const companies: Company[] = [
     lat: 53.5566,
     lng: 9.9890,
     venue: 'Hamburg State Opera',
+    address: 'Große Theaterstraße 25, 20354 Hamburg',
     website: 'https://www.hamburgballett.de',
     instagram: 'hamburgballett',
     description_short:
@@ -339,6 +354,7 @@ export const companies: Company[] = [
     lat: 55.6797,
     lng: 12.5856,
     venue: 'Royal Danish Theatre',
+    address: 'Kongens Nytorv 9, 1050 Copenhagen',
     website: 'https://kglteater.dk',
     instagram: 'detkongeligeteater',
     description_short:
@@ -360,6 +376,7 @@ export const companies: Company[] = [
     lat: 52.3667,
     lng: 4.9020,
     venue: 'Dutch National Opera & Ballet',
+    address: 'Amstel 3, 1011 PN Amsterdam',
     website: 'https://www.operaballet.nl',
     instagram: 'nationaleballet',
     description_short:
@@ -380,6 +397,7 @@ export const companies: Company[] = [
     lat: 37.7785,
     lng: -122.4205,
     venue: 'War Memorial Opera House',
+    address: '301 Van Ness Avenue, San Francisco, CA 94102',
     website: 'https://www.sfballet.org',
     instagram: 'sfballet',
     description_short:
@@ -401,6 +419,7 @@ export const companies: Company[] = [
     lat: 43.6460,
     lng: -79.3863,
     venue: 'Four Seasons Centre',
+    address: '145 Queen Street West, Toronto, ON M5H 4G1',
     website: 'https://national.ballet.ca',
     instagram: 'nationalballet',
     description_short:
@@ -421,6 +440,7 @@ export const companies: Company[] = [
     lat: -37.8210,
     lng: 144.9690,
     venue: 'Arts Centre Melbourne',
+    address: '100 St Kilda Road, Melbourne VIC 3004',
     website: 'https://australianballet.com.au',
     instagram: 'theaustralianballet',
     description_short:
@@ -465,6 +485,7 @@ export const companies: Company[] = [
     lat: 35.6829,
     lng: 139.6860,
     venue: 'New National Theatre, Tokyo',
+    address: '1-1-1 Honmachi, Shibuya, Tokyo 151-0071',
     website: 'https://www.nntt.jac.go.jp',
     instagram: 'nntt_opera',
     description_short:
@@ -486,6 +507,7 @@ export const companies: Company[] = [
     lat: -34.6010,
     lng: -58.3832,
     venue: 'Teatro Colón',
+    address: 'Cerrito 628, Buenos Aires',
     website: 'https://teatrocolon.org.ar',
     instagram: 'teatrocolon',
     description_short:
@@ -506,6 +528,7 @@ export const companies: Company[] = [
     lat: -33.8568,
     lng: 151.2153,
     venue: 'Sydney Opera House',
+    address: 'Bennelong Point, Sydney NSW 2000',
     website: 'https://opera.org.au',
     instagram: 'operaaustralia',
     description_short:
@@ -527,6 +550,7 @@ export const companies: Company[] = [
     lat: 55.7602,
     lng: 37.6186,
     venue: 'Bolshoi Theatre',
+    address: 'Teatralnaya Square 1, Moscow',
     website: 'https://www.bolshoi.ru',
     instagram: 'bolshoi_theatre',
     description_short:
@@ -547,6 +571,7 @@ export const companies: Company[] = [
     lat: 51.5101,
     lng: -0.1266,
     venue: 'London Coliseum',
+    address: "St Martin's Lane, London WC2N 4ES",
     website: 'https://www.ballet.org.uk',
     instagram: 'englishnationalballet',
     description_short:
@@ -567,6 +592,7 @@ export const companies: Company[] = [
     lat: 52.4753,
     lng: -1.8956,
     venue: 'Birmingham Hippodrome',
+    address: 'Hurst Street, Birmingham B5 4TB',
     website: 'https://www.brb.org.uk',
     instagram: 'brbballet',
     description_short:
@@ -587,6 +613,7 @@ export const companies: Company[] = [
     lat: 42.3524,
     lng: -71.0629,
     venue: 'Citizens Bank Opera House',
+    address: '539 Washington Street, Boston, MA 02111',
     website: 'https://www.bostonballet.org',
     instagram: 'bostonballet',
     description_short:
@@ -607,6 +634,7 @@ export const companies: Company[] = [
     lat: 29.7627,
     lng: -95.3661,
     venue: 'Wortham Theater Center',
+    address: '501 Texas Avenue, Houston, TX 77002',
     website: 'https://www.houstonballet.org',
     instagram: 'houstonballet',
     description_short:
@@ -628,6 +656,7 @@ export const companies: Company[] = [
     lat: 59.3293,
     lng: 18.0713,
     venue: 'Royal Swedish Opera',
+    address: 'Gustav Adolfs torg 2, Stockholm',
     website: 'https://www.operan.se',
     instagram: 'kungligaoperan',
     description_short:
@@ -649,6 +678,7 @@ export const companies: Company[] = [
     lat: 52.5122,
     lng: 13.3097,
     venue: 'Deutsche Oper Berlin',
+    address: 'Bismarckstraße 35, 10627 Berlin',
     website: 'https://www.staatsballett-berlin.de',
     instagram: 'staatsballettberlin',
     description_short:
@@ -669,6 +699,7 @@ export const companies: Company[] = [
     lat: 47.6236,
     lng: -122.3499,
     venue: 'Marion Oliver McCaw Hall',
+    address: '321 Mercer Street, Seattle, WA 98109',
     website: 'https://www.pnb.org',
     instagram: 'pnbballet',
     description_short:
@@ -689,6 +720,7 @@ export const companies: Company[] = [
     lat: 41.8797,
     lng: -87.6265,
     venue: 'Lyric Opera House',
+    address: '20 North Wacker Drive, Chicago, IL 60606',
     website: 'https://joffrey.org',
     instagram: 'joffreyballet',
     description_short:
@@ -709,6 +741,7 @@ export const companies: Company[] = [
     lat: 38.8956,
     lng: -77.0555,
     venue: 'The Kennedy Center',
+    address: '2700 F Street NW, Washington, DC 20566',
     website: 'https://www.washingtonballet.org',
     instagram: 'thewashingtonballet',
     description_short:
@@ -730,6 +763,7 @@ export const companies: Company[] = [
     lat: 60.1810,
     lng: 24.9310,
     venue: 'Finnish National Opera and Ballet',
+    address: 'Helsinginkatu 58, 00260 Helsinki',
     website: 'https://oopperabaletti.fi',
     instagram: 'oopperabaletti',
     description_short:
@@ -751,6 +785,7 @@ export const companies: Company[] = [
     lat: 47.5030,
     lng: 19.0580,
     venue: 'Hungarian State Opera House',
+    address: 'Andrássy út 22, 1061 Budapest',
     website: 'https://www.opera.hu',
     instagram: 'operahaz',
     description_short:
@@ -772,6 +807,7 @@ export const companies: Company[] = [
     lat: 22.2793,
     lng: 114.1719,
     venue: 'Hong Kong Cultural Centre',
+    address: '10 Salisbury Road, Tsim Sha Tsui, Hong Kong',
     website: 'https://www.hkballet.com',
     instagram: 'hkballet',
     description_short:
@@ -792,6 +828,7 @@ export const companies: Company[] = [
     lat: 52.0787,
     lng: 4.3200,
     venue: 'Amare',
+    address: 'Spuiplein 150, 2511 DG The Hague',
     website: 'https://www.ndt.nl',
     instagram: 'nederlandsdanstheater',
     description_short:
@@ -813,6 +850,7 @@ export const companies: Company[] = [
     lat: 47.3652,
     lng: 8.5460,
     venue: 'Opernhaus Z\u00fcrich',
+    address: 'Falkenstrasse 1, 8008 Zurich',
     website: 'https://www.opernhaus.ch',
     instagram: 'ballettzuerich',
     description_short:

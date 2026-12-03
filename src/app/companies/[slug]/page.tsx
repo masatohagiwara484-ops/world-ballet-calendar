@@ -149,97 +149,28 @@ export default async function CompanyPage({ params }: Props) {
         </div>
       </section>
 
-      {/* Description */}
-      {(company.description || company.description_short) && (
-        <section className="py-16 md:py-20 px-6 md:px-10 bg-stage-elevated">
-          <div className="max-w-3xl mx-auto">
-            <p className="font-warbler text-xl md:text-2xl text-ivory/80 leading-relaxed md:leading-loose">
-              {company.description ?? company.description_short}
-            </p>
-          </div>
-        </section>
-      )}
-
-      {/* Key facts strip */}
-      {(company.founded_year || company.venue || company.city || company.country) && (
-        <section className="py-10 px-6 md:px-10 bg-stage-deep">
-          <div className="max-w-5xl mx-auto">
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-y-8 gap-x-8">
-              {company.founded_year && (
-                <div>
-                  <dt className="text-[13px] tracking-[0.28em] uppercase text-ivory/40 mb-1.5">Founded</dt>
-                  <dd className="font-serif text-3xl text-ivory">{company.founded_year}</dd>
-                </div>
-              )}
-              {company.venue && (
-                <div>
-                  <dt className="text-[13px] tracking-[0.28em] uppercase text-ivory/40 mb-1.5">Venue</dt>
-                  <dd className="text-ivory text-lg leading-snug">{company.venue}</dd>
-                </div>
-              )}
-              <div>
-                <dt className="text-[13px] tracking-[0.28em] uppercase text-ivory/40 mb-1.5">City</dt>
-                <dd className="text-ivory text-lg">{company.city}</dd>
-              </div>
-              <div>
-                <dt className="text-[13px] tracking-[0.28em] uppercase text-ivory/40 mb-1.5">Country</dt>
-                <dd className="text-ivory text-lg">{company.country}</dd>
-              </div>
-            </dl>
-          </div>
-        </section>
-      )}
-
-      {/* Where to find it — the venue on the map, the entry to "plan the trip" */}
-      {Number.isFinite(company.lat) && Number.isFinite(company.lng) && (
-        <section className="py-12 md:py-16 px-6 md:px-10 bg-stage-deep">
-          <div className="max-w-5xl mx-auto">
-            <p className="text-gold-deep text-[11px] tracking-[0.4em] uppercase mb-5">
-              On the map
-            </p>
-            <VenueMapLoader
-              venues={[
-                {
-                  slug: company.slug,
-                  name: company.name,
-                  city: company.city,
-                  country: company.country,
-                  venue: company.venue,
-                  lat: company.lat,
-                  lng: company.lng,
-                },
-              ]}
-              single
-              className="h-[320px] w-full glass-panel"
-            />
-          </div>
-        </section>
-      )}
-
       {/* Season */}
-      <section className="py-16 md:py-24 px-6 md:px-10">
-        <div className="max-w-5xl mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-4 mb-8">
+      <section className="pt-12 md:pt-16 pb-8 px-4 md:px-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
             <div>
-              <p className="text-gold-deep text-[11px] tracking-[0.4em] uppercase mb-2">Programme</p>
-              <h2 className="font-serif text-3xl md:text-4xl text-ivory">
-                2026 – 27 Season
-              </h2>
+              <p className="eyebrow mb-2">Programme · still to come</p>
+              <h2 className="font-serif text-4xl md:text-5xl leading-none">2026–27 season</h2>
             </div>
-            <div className="flex items-center gap-6">
-              <span className="text-ivory/50 text-sm">
+            <div className="flex items-center gap-5">
+              <span className="text-ivory/75 text-sm">
                 {performances.length} {performances.length === 1 ? 'production' : 'productions'}
               </span>
               <Link
-                href={`/search?company_slug=${company.slug}`}
-                className="glass-pill px-5 py-2 text-[11px] tracking-[0.18em] uppercase text-gold-deep border border-gold/40 hover:border-gold hover:text-gold transition-colors"
+                href={`/search?company=${company.slug}`}
+                className="min-h-[44px] inline-flex items-center text-sm font-medium underline underline-offset-4 hover:text-gold"
               >
-                Search all &rarr;
+                Search all
               </Link>
             </div>
           </div>
 
-          <div className="mb-10 pb-8 border-b border-black/[0.08]">
+          <div className="mb-6">
             <FollowButton entityType="company" entitySlug={company.slug} entityLabel={company.name} />
           </div>
 
@@ -261,6 +192,74 @@ export default async function CompanyPage({ params }: Props) {
           )}
         </div>
       </section>
+      {/* Description */}
+      {(company.description || company.description_short) && (
+        <section className="py-12 md:py-16 px-4 md:px-8 border-t border-ivory">
+          <div className="max-w-7xl mx-auto grid gap-6 lg:grid-cols-[1fr_2fr]">
+            <h2 className="font-serif text-4xl md:text-5xl leading-none">About the company</h2>
+            <p className="font-serif text-xl md:text-2xl text-ivory/85 leading-relaxed whitespace-pre-line">
+              {company.description ?? company.description_short}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Key facts strip */}
+      {(company.founded_year || company.venue || company.city || company.country) && (
+        <section className="py-10 px-4 md:px-8 border-t border-[rgba(25,23,20,0.16)]">
+          <div className="max-w-7xl mx-auto">
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-y-8 gap-x-8">
+              {company.founded_year && (
+                <div>
+                  <dt className="text-xs font-semibold tracking-[0.12em] uppercase text-ivory/70 mb-1.5">Founded</dt>
+                  <dd className="font-serif text-3xl text-ivory">{company.founded_year}</dd>
+                </div>
+              )}
+              {company.venue && (
+                <div>
+                  <dt className="text-xs font-semibold tracking-[0.12em] uppercase text-ivory/70 mb-1.5">Venue</dt>
+                  <dd className="text-ivory text-lg leading-snug">{company.venue}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-xs font-semibold tracking-[0.12em] uppercase text-ivory/70 mb-1.5">City</dt>
+                <dd className="text-ivory text-lg">{company.city}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold tracking-[0.12em] uppercase text-ivory/70 mb-1.5">Country</dt>
+                <dd className="text-ivory text-lg">{company.country}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+      )}
+
+      {/* Where to find it — the venue on the map, the entry to "plan the trip" */}
+      {Number.isFinite(company.lat) && Number.isFinite(company.lng) && (
+        <section className="py-12 md:py-16 px-4 md:px-8 border-t border-[rgba(25,23,20,0.16)]">
+          <div className="max-w-7xl mx-auto">
+            <p className="eyebrow mb-5">
+              On the map
+            </p>
+            <VenueMapLoader
+              venues={[
+                {
+                  slug: company.slug,
+                  name: company.name,
+                  city: company.city,
+                  country: company.country,
+                  venue: company.venue,
+                  lat: company.lat,
+                  lng: company.lng,
+                },
+              ]}
+              single
+              className="h-[320px] w-full glass-panel"
+            />
+          </div>
+        </section>
+      )}
+
     </main>
   )
 }

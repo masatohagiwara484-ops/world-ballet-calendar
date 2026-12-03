@@ -1,13 +1,19 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowUpRight, Check } from 'lucide-react'
 import { getPerformances } from '@/lib/data'
-import { formatRange } from '@/components/shared/format'
-import { KIND_LABEL, bookingUrl, ticketTarget, creditLine } from '@/components/shared/design'
-import { PlanYourTrip } from '@/components/shared/PlanYourTrip'
+import { formatDay, formatRange } from '@/components/shared/format'
+import { KIND_LABEL, bookingUrl, ticketTarget } from '@/components/shared/design'
 import AddToCalendar from '@/components/shared/AddToCalendar'
-import VerifiedDates from '@/components/shared/VerifiedDates'
+import PerformanceTile from '@/components/shared/PerformanceTile'
+import VenueMapLoader from '@/components/map/VenueMapLoader'
+import { tripBundle, hotelsUrl } from '@/lib/affiliate'
+import { addDaysISO, todayISO } from '@/lib/dates'
+import { citySlug } from '@/lib/cities'
+import { parseCredits, slugify, workTitleKey } from '@/lib/normalize'
+import { venueAddress, directionsUrl } from '@/lib/venues'
+import { journal } from '@/data/journal'
 import type { PerformanceWithCompany } from '@/lib/types'
 
 export const revalidate = 3600
@@ -16,33 +22,130 @@ interface Props {
   params: { id: string }
 }
 
-async function findPerformance(id: string): Promise<PerformanceWithCompany | null> {
+async function load(id: string) {
   const all = await getPerformances()
-  return all.find((p) => p.id === id) ?? null
+  const p = all.find((x) => x.id === id) ?? null
+  return { p, all }
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const p = await findPerformance(params.id)
+  const { p } = await load(params.id)
   if (!p) return {}
   const desc =
     p.description ??
-    `${p.title} performed by ${p.company.name}, ${formatRange(p.start_date, p.end_date)}${p.venue ? ` at ${p.venue}` : ''}.`
+    `${p.title} by ${p.company.name}, ${formatRange(p.start_date, p.end_date)}${p.venue ? ` at ${p.venue}` : ''}, ${p.company.city}. Dates confirmed with the company; tickets and the trip around it.`
   return {
-    title: `${p.title} — ${p.company.name}`,
+    title: `${p.title} — ${p.company.name}, ${p.company.city}`,
     description: desc,
     openGraph: { title: `${p.title} — ${p.company.name}`, description: desc },
   }
 }
 
+/** Small-caps label used across the page. */
+function Label({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs font-semibold tracking-[0.12em] uppercase text-ivory/70">{children}</p>
+}
+
+function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <h2 id={id} className="font-serif text-3xl md:text-4xl leading-tight scroll-mt-32">
+      {children}
+    </h2>
+  )
+}
+
+/** People credited on the run, each linked to their page. */
+function Credit({ value }: { value: string }) {
+  const people = parseCredits(value)
+  if (people.length === 0) return <>{value}</>
+  return (
+    <>
+      {people.map((c, i) => (
+        <span key={c.name}>
+          {i > 0 && ', '}
+          <Link
+            href={`/people/${slugify(c.name)}`}
+            className="underline decoration-1 underline-offset-4 hover:text-gold"
+          >
+            {c.name}
+          </Link>
+        </span>
+      ))}
+    </>
+  )
+}
+
 export default async function PerformancePage({ params }: Props) {
-  const p = await findPerformance(params.id)
+  const { p, all } = await load(params.id)
   if (!p) notFound()
 
-  const ticket = bookingUrl(p)
-  // Two-tier CTA: a direct booking link when we have one, otherwise the
-  // company's official site as a box-office fallback (review #1 — never a dead end).
+  const today = todayISO()
   const tt = ticketTarget(p, p.company)
-  const venue = p.venue ?? p.company.venue
+  const ticket = bookingUrl(p)
+  const venue = p.venue ?? p.company.venue ?? null
+  // The stored address belongs to the company's main house; only show it when
+  // this run plays there (or names no other venue).
+  const address = !p.venue || p.venue === p.company.venue ? venueAddress(p.company.slug) : null
+  const placeQuery = [venue, address ?? p.company.city, p.company.country].filter(Boolean).join(', ')
+
+  // The stay: two nights from the first night still ahead.
+  const checkIn = p.start_date > today ? p.start_date : today
+  const checkOut = addDaysISO(checkIn, 2)
+  const ctx = {
+    city: p.company.city,
+    country: p.company.country,
+    lat: p.company.lat,
+    lng: p.company.lng,
+    startDate: checkIn,
+    endDate: checkOut,
+  }
+  const bundle = tripBundle(ctx)
+  const journey = bundle.filter((b) => ['trains', 'flights', 'transfers', 'experiences'].includes(b.key))
+
+  const priceFrom =
+    p.price_min != null && p.currency
+      ? new Intl.NumberFormat('en-GB', { style: 'currency', currency: p.currency, maximumFractionDigits: 0 }).format(p.price_min)
+      : null
+
+  // Same work: other runs here, and other houses staging it.
+  const key = workTitleKey(p.title)
+  const ahead = all.filter((x) => x.id !== p.id && x.end_date >= today && workTitleKey(x.title) === key)
+  const otherRuns = ahead
+    .filter((x) => x.company_slug === p.company_slug)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))
+  const seenCompany = new Set<string>()
+  const elsewhere = ahead
+    .filter((x) => x.company_slug !== p.company_slug)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))
+    .filter((x) => (seenCompany.has(x.company_slug) ? false : (seenCompany.add(x.company_slug), true)))
+    .slice(0, 8)
+
+  // About the work: the run's own description, else our explainer if we have one.
+  const explainer = journal.find((a) => a.slug === `${key}-explained`)
+
+  const names = (v?: string | null) => parseCredits(v ?? undefined).map((c) => c.name).join(', ') || (v ?? '')
+  const choreo = names(p.choreographer)
+  const music = names(p.composer)
+
+  const credits: { label: string; value: React.ReactNode }[] = []
+  if (p.choreographer) credits.push({ label: 'Choreography', value: <Credit value={p.choreographer} /> })
+  if (p.composer) credits.push({ label: 'Music', value: <Credit value={p.composer} /> })
+  credits.push({
+    label: 'Company',
+    value: (
+      <Link href={`/companies/${p.company.slug}`} className="underline decoration-1 underline-offset-4 hover:text-gold">
+        {p.company.name}
+      </Link>
+    ),
+  })
+
+  const tabs = [
+    { id: 'nights', label: 'Nights & cast' },
+    { id: 'house', label: 'The house' },
+    { id: 'work', label: 'About the work' },
+    { id: 'dates', label: 'Other dates' },
+    { id: 'elsewhere', label: 'In other cities' },
+  ]
 
   const jsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
@@ -52,197 +155,346 @@ export default async function PerformancePage({ params }: Props) {
     endDate: p.end_date,
     performer: { '@type': 'PerformingGroup', name: p.company.name },
   }
-  if (venue) jsonLd.location = { '@type': 'Place', name: venue }
-  if (p.description) jsonLd.description = p.description
-  if (ticket)
-    jsonLd.offers = {
-      '@type': 'Offer',
-      url: ticket,
-      availability: 'https://schema.org/InStock',
+  if (venue)
+    jsonLd.location = {
+      '@type': 'Place',
+      name: venue,
+      address: address ?? `${p.company.city}, ${p.company.country}`,
     }
+  if (p.description) jsonLd.description = p.description
+  if (ticket) jsonLd.offers = { '@type': 'Offer', url: ticket, availability: 'https://schema.org/InStock' }
 
   return (
-    <main className="min-h-screen">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-
-      {/* Gradient hero */}
-      <section
-        className="relative pt-36 pb-20 px-6 md:px-10 overflow-hidden"
-        style={{ background: "var(--surface-base)", borderBottom: "1px solid var(--ink)" }}
-      >
-        <div className="relative max-w-4xl mx-auto">
-          <Link
-            href={`/companies/${p.company.slug}`}
-            className="inline-flex items-center gap-1.5 text-gold text-sm font-medium tracking-normal normal-case uppercase hover:text-gold-bright transition-colors mb-6"
-          >
-            <ArrowLeft size={14} />
+    <main className="min-h-screen pt-24 md:pt-28 px-4 md:px-8 pb-28 lg:pb-0">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <div className="max-w-7xl mx-auto">
+        {/* Breadcrumb */}
+        <nav aria-label="Breadcrumb" className="text-sm text-ivory/75">
+          <Link href={`/cities/${citySlug(p.company.city)}`} className="underline underline-offset-4 hover:text-gold">
+            {p.company.city}
+          </Link>
+          <span aria-hidden> / </span>
+          <Link href={`/companies/${p.company.slug}`} className="underline underline-offset-4 hover:text-gold">
             {p.company.name}
           </Link>
-          <p className="text-gold text-xs font-semibold tracking-[0.12em] uppercase mb-4">
-            {KIND_LABEL[p.kind]} · {p.company.country}
-          </p>
-          <h1 className="font-serif text-5xl md:text-7xl text-ivory leading-[1.05]">
-            {p.title}
-          </h1>
-          {p.title_original && p.title_original !== p.title && (
-            <p className="mt-3 text-ivory/70 text-lg font-light italic">
-              {p.title_original}
+          <span aria-hidden> / </span>
+          <span>{p.title}</span>
+        </nav>
+
+        {/* Title + facts */}
+        <header className="grid gap-8 lg:grid-cols-[1.5fr_1fr] lg:items-end pt-6 pb-6">
+          <div>
+            <p className="eyebrow mb-3">
+              {KIND_LABEL[p.kind]} · {p.company.city}
             </p>
-          )}
-          <p className="mt-7 text-ivory/85 text-lg font-medium">
-            {formatRange(p.start_date, p.end_date)}
-          </p>
-          {venue && (
-            <p className="mt-2 text-ivory/70 text-sm">{venue}</p>
-          )}
-          {creditLine(p) && (
-            <p className="mt-4 text-ivory/70 text-sm tracking-wide">{creditLine(p)}</p>
-          )}
-          {p.price_range && (
-            <p className="mt-3 text-gold text-sm font-medium">{p.price_range}</p>
-          )}
-          {(p.last_verified || p.source_url) && (
-            <div className="mt-6">
-              <VerifiedDates lastVerified={p.last_verified} sourceUrl={p.source_url} />
+            <h1 className="font-serif text-6xl md:text-8xl leading-[0.95] tracking-[-0.01em]">{p.title}</h1>
+            {p.title_original && p.title_original !== p.title && (
+              <p className="mt-3 font-serif italic text-2xl text-ivory/75">{p.title_original}</p>
+            )}
+          </div>
+          <dl className="grid grid-cols-2 border-t border-ivory">
+            <div className="pt-3 pr-4">
+              <dt><Label>When</Label></dt>
+              <dd className="mt-1 font-serif text-2xl">{formatRange(p.start_date, p.end_date)}</dd>
             </div>
-          )}
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            {tt && (
+            <div className="pt-3 pl-4 border-l border-[rgba(25,23,20,0.2)]">
+              <dt><Label>Where</Label></dt>
+              <dd className="mt-1 font-serif text-2xl">{venue ?? p.company.city}</dd>
+            </div>
+          </dl>
+        </header>
+
+        {/* Credits — choreography · music · company */}
+        <dl className={`grid grid-cols-1 ${credits.length === 3 ? 'sm:grid-cols-3' : credits.length === 2 ? 'sm:grid-cols-2' : ''} border-y border-ivory`}>
+          {credits.map((c, i) => (
+            <div
+              key={c.label}
+              className={`py-4 ${i > 0 ? 'sm:pl-6 sm:border-l border-t sm:border-t-0 border-[rgba(25,23,20,0.2)]' : ''} ${i < credits.length - 1 ? 'sm:pr-6' : ''}`}
+            >
+              <dt><Label>{c.label}</Label></dt>
+              <dd className="mt-1.5 font-serif text-2xl leading-snug">{c.value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {/* The booking desk — seat · stay · journey */}
+        <section aria-label="Plan the evening" className="mt-8 grid lg:grid-cols-[1.3fr_1fr_1fr] border border-ivory rounded-[6px] overflow-hidden bg-stage-elevated">
+          <div className="p-6 bg-gold text-stage">
+            <p className="text-xs font-semibold tracking-[0.12em] uppercase text-stage/85">1 · The seat</p>
+            <p className="mt-2 font-serif text-4xl leading-none">
+              {priceFrom ? <>from {priceFrom}</> : p.price_range ?? 'Official box office'}
+            </p>
+            <p className="mt-2 mb-5 text-sm text-stage/85">
+              {priceFrom && p.price_range ? `${p.price_range} · ` : ''}sold by {p.company.name}
+            </p>
+            {tt ? (
               <a
                 href={tt.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-gold text-stage font-semibold text-xs tracking-[0.22em] uppercase hover:bg-gold-bright hover:shadow-glow-gold-strong transition-all"
+                className="h-13 min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-stage text-ivory text-base font-semibold hover:bg-stage-elevated transition-colors"
               >
-                {tt.isBoxOffice ? 'Visit box office' : 'Book tickets'}
-                <ExternalLink size={14} />
+                {tt.isBoxOffice ? 'Visit box office' : 'Book tickets'} <ArrowUpRight size={17} aria-hidden />
               </a>
+            ) : (
+              <p className="text-sm">Booking opens closer to the dates.</p>
             )}
-            <AddToCalendar
-              event={{
-                id: p.id,
-                title: p.title,
-                company: p.company.name,
-                startDate: p.start_date,
-                endDate: p.end_date,
-                venue,
-                city: p.company.city,
-                country: p.company.country,
-                url: ticket ?? undefined,
-                description: p.description ?? undefined,
-              }}
-            />
           </div>
-        </div>
-      </section>
-
-      {/* Detail body */}
-      <section className="py-16 md:py-20 px-6 md:px-10 bg-stage-raised">
-        <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-[1fr_16rem] gap-12">
-          <div>
-            {p.description && (
-              <p className="font-serif text-xl md:text-2xl text-ivory/75 leading-relaxed md:leading-loose mb-12">
-                {p.description}
-              </p>
-            )}
-
-            {/* Key facts strip */}
-            <div className="glass-panel p-6 mb-10">
-              <p className="text-gold-deep text-[11px] tracking-[0.4em] uppercase mb-5">Production details</p>
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-7 gap-x-10">
-                <Detail label="Company" value={p.company.name} href={`/companies/${p.company.slug}`} />
-                {venue && <Detail label="Venue" value={venue} />}
-                <Detail label="Dates" value={formatRange(p.start_date, p.end_date)} />
-                <Detail label="Discipline" value={KIND_LABEL[p.kind]} />
-                {p.composer && <Detail label="Composer" value={p.composer} />}
-                {p.choreographer && <Detail label="Choreography" value={p.choreographer} />}
-                {p.price_range && <Detail label="Tickets from" value={p.price_range} />}
-              </dl>
+          <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
+            <p className="eyebrow">2 · The stay</p>
+            <p className="mt-2 font-serif text-2xl leading-tight">Hotels near {venue ?? p.company.city}</p>
+            <p className="mt-1 mb-5 text-sm text-ivory/75">{formatRange(checkIn, addDaysISO(checkOut, -1))} · 2 nights</p>
+            <a
+              href={hotelsUrl(ctx)}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              className="min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-ivory text-stage text-base font-semibold hover:bg-gold transition-colors"
+            >
+              Find hotels <ArrowUpRight size={17} aria-hidden />
+            </a>
+          </div>
+          <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
+            <p className="eyebrow">3 · The journey</p>
+            <p className="mt-2 mb-4 font-serif text-2xl leading-tight">Getting to {p.company.city}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {journey.map((b) => (
+                <a
+                  key={b.key}
+                  href={b.href}
+                  target="_blank"
+                  rel="noopener noreferrer sponsored"
+                  className="h-11 flex items-center justify-center rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep transition-colors"
+                >
+                  {b.key === 'experiences' ? 'Tours' : b.key === 'transfers' ? 'Transfer' : b.key === 'trains' ? 'Trains' : 'Flights'}
+                </a>
+              ))}
             </div>
           </div>
+        </section>
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80">
+          {p.last_verified && (
+            <span className="inline-flex items-center gap-1.5">
+              <Check size={14} aria-hidden className="text-gold" />
+              Dates confirmed with the company on {formatDay(p.last_verified.slice(0, 10))}
+              {p.source_url && (
+                <>
+                  {' · '}
+                  <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+                    official source
+                  </a>
+                </>
+              )}
+            </span>
+          )}
+          <span>
+            Steps 2–3 are partner links; we may earn a commission, at no cost to you.{' '}
+            <Link href="/disclosure" className="underline underline-offset-4">How we earn</Link>
+          </span>
+        </div>
 
-          {/* Booking aside */}
-          <aside className="md:sticky md:top-28 h-fit">
-            <div className="glass-panel specular p-6">
-              <p className="text-[10px] tracking-[0.3em] uppercase text-ivory/50 mb-2">
-                Reserve your seat
-              </p>
-              <p className="font-serif text-xl text-ivory mb-1">
-                {p.company.name}
-              </p>
-              {p.price_range && (
-                <p className="text-gold-deep text-sm mb-5">{p.price_range}</p>
-              )}
-              {!p.price_range && <div className="mb-5" />}
-              {tt ? (
-                <a
-                  href={tt.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 w-full px-6 py-3.5 rounded-full bg-gold text-stage font-semibold text-xs tracking-[0.2em] uppercase hover:shadow-glow-gold hover:bg-gold-bright transition-all"
-                >
-                  {tt.isBoxOffice ? 'Visit box office' : 'Book tickets'}
-                  <ExternalLink size={14} />
-                </a>
-              ) : (
-                <p className="text-ivory/62 text-sm leading-relaxed">
-                  Booking opens closer to the performance dates.
+        {/* On this page */}
+        <nav
+          aria-label="On this page"
+          className="sticky top-16 z-30 mt-10 -mx-4 px-4 md:mx-0 md:px-0 bg-stage border-b border-ivory flex gap-6 md:gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {tabs.map((t) => (
+            <a
+              key={t.id}
+              href={`#${t.id}`}
+              className="shrink-0 min-h-[48px] flex items-center text-[13px] font-semibold tracking-[0.06em] uppercase text-ivory/75 hover:text-gold"
+            >
+              {t.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="grid grid-cols-1 gap-x-14 gap-y-14 lg:grid-cols-[1.4fr_1fr] pt-10 [&>*]:min-w-0">
+          {/* Nights & cast */}
+          <section aria-labelledby="nights" className="lg:col-span-2">
+            <SectionTitle id="nights">Nights &amp; cast</SectionTitle>
+            <p className="mt-2 mb-4 text-[15px] text-ivory/80 max-w-2xl">
+              Casting is announced by the house, usually a few weeks before each night. Until it is, we show the run
+              — never a guessed name.
+            </p>
+            <ol className="border-t border-ivory">
+              <li className="grid grid-cols-[1fr_auto] md:grid-cols-[180px_1fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]">
+                <div className="col-span-2 md:col-span-1">
+                  <p className="font-serif text-2xl">{formatRange(p.start_date, p.end_date)}</p>
+                  <p className="text-sm text-ivory/70">{venue ?? p.company.city}</p>
+                </div>
+                <p className="text-[15px] text-ivory/85">
+                  {choreo && <span className="text-ivory/70">Choreography </span>}
+                  {choreo}
+                  {choreo && ' · '}
+                  <span className="text-ivory/70">Cast </span>to be announced by {p.company.name}
                 </p>
-              )}
-              {/* Show the company link only when it isn't already the CTA target. */}
-              {!(tt && tt.isBoxOffice) && (
-                <Link
-                  href={`/companies/${p.company.slug}`}
-                  className="block text-center mt-5 text-ivory/55 text-[11px] tracking-[0.18em] uppercase hover:text-gold-deep transition-colors"
-                >
-                  View company &rarr;
+                {(p.source_url || tt) && (
+                  <a
+                    href={p.source_url ?? tt!.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-11 px-4 inline-flex items-center gap-1.5 rounded-full border border-ivory text-sm font-medium whitespace-nowrap hover:bg-ivory hover:text-stage transition-colors"
+                  >
+                    Casting &amp; nights <ArrowUpRight size={14} aria-hidden />
+                  </a>
+                )}
+              </li>
+            </ol>
+          </section>
+
+          {/* The house */}
+          <section aria-labelledby="house">
+            <SectionTitle id="house">The house</SectionTitle>
+            <p className="mt-4 font-serif text-2xl">{venue ?? p.company.name}</p>
+            <p className="mt-1 text-[16px] leading-relaxed text-ivory/85">
+              {address ?? `${p.company.city}, ${p.company.country}`}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <a
+                href={directionsUrl(placeQuery)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-11 px-4 inline-flex items-center gap-1.5 rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep"
+              >
+                Directions <ArrowUpRight size={14} aria-hidden />
+              </a>
+              <Link
+                href={`/cities/${citySlug(p.company.city)}`}
+                className="h-11 px-4 inline-flex items-center rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep"
+              >
+                More in {p.company.city}
+              </Link>
+              <AddToCalendar
+                event={{
+                  id: p.id,
+                  title: p.title,
+                  company: p.company.name,
+                  startDate: p.start_date,
+                  endDate: p.end_date,
+                  venue: venue ?? undefined,
+                  city: p.company.city,
+                  country: p.company.country,
+                  url: ticket ?? undefined,
+                  description: p.description ?? undefined,
+                }}
+              />
+            </div>
+          </section>
+          <div className="lg:pt-14">
+            {Number.isFinite(p.company.lat) && Number.isFinite(p.company.lng) && (
+              <VenueMapLoader
+                venues={[
+                  {
+                    slug: p.company.slug,
+                    name: p.company.name,
+                    city: p.company.city,
+                    country: p.company.country,
+                    venue: venue ?? undefined,
+                    lat: p.company.lat,
+                    lng: p.company.lng,
+                  },
+                ]}
+                single
+                className="h-[260px] w-full rounded-[6px] border border-[rgba(25,23,20,0.25)] overflow-hidden"
+              />
+            )}
+          </div>
+
+          {/* About the work */}
+          <section aria-labelledby="work">
+            <SectionTitle id="work">About the work</SectionTitle>
+            {p.description ? (
+              <p className="mt-4 font-serif text-xl leading-relaxed text-ivory/90">{p.description}</p>
+            ) : explainer ? (
+              <p className="mt-4 font-serif text-xl leading-relaxed text-ivory/90">{explainer.dek}</p>
+            ) : null}
+            <p className="mt-4 text-[16px] leading-relaxed text-ivory/85">
+              {KIND_LABEL[p.kind]}
+              {choreo ? ` choreographed by ${choreo}` : ''}
+              {music ? `${choreo ? ',' : ''} to music by ${music}` : ''}. Presented by {p.company.name}
+              {venue ? ` at ${venue}` : ''}, {formatRange(p.start_date, p.end_date)}.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[15px] font-medium">
+              {explainer && (
+                <Link href={`/journal/${explainer.slug}`} className="text-gold underline underline-offset-4">
+                  Read: {explainer.title}
                 </Link>
               )}
+              <Link href={`/works/${key}`} className="text-gold underline underline-offset-4">
+                Every {p.title} this season
+              </Link>
             </div>
+          </section>
 
-            <PlanYourTrip
-              ctx={{
-                city: p.company.city,
-                country: p.company.country,
-                lat: p.company.lat,
-                lng: p.company.lng,
-                startDate: p.start_date,
-                endDate: p.end_date,
-              }}
-            />
-          </aside>
+          {/* Other dates */}
+          <section aria-labelledby="dates">
+            <SectionTitle id="dates">Other dates</SectionTitle>
+            {otherRuns.length > 0 ? (
+              <ol className="mt-4 border-t border-ivory">
+                {otherRuns.map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      href={`/performances/${r.id}`}
+                      className="flex items-center justify-between gap-4 min-h-[56px] border-b border-[rgba(25,23,20,0.16)] hover:text-gold"
+                    >
+                      <span className="font-serif text-xl">{formatRange(r.start_date, r.end_date)}</span>
+                      <span className="text-sm font-semibold text-gold">See this run →</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-4 text-[16px] text-ivory/80">
+                This is the only run of {p.title} {p.company.name} has announced this season.
+              </p>
+            )}
+          </section>
+
+          {/* Same work, other cities */}
+          <section aria-labelledby="elsewhere" className="lg:col-span-2">
+            <SectionTitle id="elsewhere">{p.title} in other cities</SectionTitle>
+            {elsewhere.length > 0 ? (
+              <ul className="mt-5 flex md:grid md:grid-cols-4 gap-3 md:gap-4 overflow-x-auto snap-x -mx-4 px-4 md:mx-0 md:px-0 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {elsewhere.map((x: PerformanceWithCompany) => (
+                  <li key={x.id} className="snap-start shrink-0 w-[232px] md:w-auto">
+                    <PerformanceTile performance={x} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 text-[16px] text-ivory/80">
+                No other house in our catalogue is staging {p.title} this season — this run is the one to travel for.
+              </p>
+            )}
+          </section>
         </div>
-      </section>
-    </main>
-  )
-}
+      </div>
 
-function Detail({
-  label,
-  value,
-  href,
-}: {
-  label: string
-  value: string
-  href?: string
-}) {
-  return (
-    <div>
-      <dt className="text-[10px] tracking-[0.24em] uppercase text-ivory/38 mb-1.5">
-        {label}
-      </dt>
-      <dd className="text-ivory text-base">
-        {href ? (
-          <Link href={href} className="hover:text-gold transition-colors">
-            {value}
-          </Link>
-        ) : (
-          value
-        )}
-      </dd>
-    </div>
+      {/* Phone: the seat stays in reach */}
+      {tt && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-stage-elevated border-t border-ivory px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center gap-3">
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-ivory/75">{priceFrom ? 'Tickets from' : p.company.name}</p>
+            <p className="font-serif text-2xl leading-none truncate">{priceFrom ?? formatRange(p.start_date, p.end_date)}</p>
+          </div>
+          <a
+            href={hotelsUrl(ctx)}
+            target="_blank"
+            rel="noopener noreferrer sponsored"
+            className="h-12 px-4 inline-flex items-center rounded-full border border-ivory text-sm font-medium"
+          >
+            Stay
+          </a>
+          <a
+            href={tt.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-12 px-5 inline-flex items-center rounded-full bg-gold text-stage font-semibold"
+          >
+            {tt.isBoxOffice ? 'Box office' : 'Book tickets'}
+          </a>
+        </div>
+      )}
+    </main>
   )
 }
