@@ -14,7 +14,7 @@
  * house. Night-by-night splits in trips are labelled as suggestions in the UI.
  */
 import { addDaysISO } from './dates'
-import { citySlug, regionOf, type CityRegion } from './cities'
+import { citySlug, regionOf, type CityRegion } from './geo'
 import type { PerformanceWithCompany } from './types'
 
 export type Run = PerformanceWithCompany
