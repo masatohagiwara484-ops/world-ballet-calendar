@@ -21,8 +21,11 @@ export default function DateRangeField({
   to,
   onChange,
   className,
+  placeholder = 'Any dates',
 }: {
   label?: string
+  /** Shown before any date is picked. */
+  placeholder?: string
   from: string
   to: string
   onChange: (from: string, to: string) => void
@@ -35,7 +38,7 @@ export default function DateRangeField({
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
 
-  const shown = from && to ? `${short(from)} – ${short(to)}` : from ? `From ${short(from)}` : 'Any dates'
+  const shown = from && to ? `${short(from)} – ${short(to)}` : from ? `From ${short(from)}` : placeholder
 
   return (
     <div ref={box} className={clsx('relative', className)}>
