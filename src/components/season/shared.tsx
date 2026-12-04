@@ -44,7 +44,6 @@ export const ctxFor = (r: Run, startDate?: string, endDate?: string): TripContex
   endDate,
 })
 
-export const partner = { target: '_blank', rel: 'noopener noreferrer sponsored' } as const
 export const eyebrow = 'text-[11px] font-semibold tracking-[0.12em] uppercase text-gold'
 export const primary =
   'min-h-[48px] px-5 inline-flex items-center justify-center gap-1.5 rounded-full bg-gold text-stage text-sm font-semibold hover:bg-gold-bright transition-colors'

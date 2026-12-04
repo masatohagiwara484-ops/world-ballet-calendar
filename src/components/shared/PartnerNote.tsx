@@ -10,7 +10,7 @@ export default function PartnerNote({ className }: { className?: string }) {
   return (
     <p className={clsx('mt-3 text-xs leading-relaxed text-ivory/65', className)}>
       &ldquo;Stay&rdquo; opens partner sites — we may earn a commission, at no cost to you.{' '}
-      <Link href="/disclosure" className="underline hover:text-gold">
+      <Link href="/disclosure" className="inline-block py-2 -my-2 underline hover:text-gold transition-colors duration-300">
         How we earn
       </Link>
     </p>

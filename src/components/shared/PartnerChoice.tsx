@@ -15,10 +15,14 @@
  *
  * Desktop: a small panel under the button. Phone (<640px): a sheet from the
  * bottom. Esc, a click outside or Tab-ing out closes it; on scroll the panel
- * follows its button. No motion
- * beyond the panel appearing (Brand Charter §3).
+ * follows its button. No motion beyond the panel appearing (Brand Charter §3).
+ *
+ * Layering: above the venue map's Leaflet panes and controls (z 400–1000),
+ * which sit in the root stacking context. Keyboard: the phone sheet keeps
+ * Tab inside itself; the desktop panel hands focus back to its button when
+ * Tab or Shift+Tab leaves either end, so the page order continues from there.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { ArrowUpRight, X } from 'lucide-react'
@@ -26,6 +30,7 @@ import type { PartnerOption } from '@/lib/affiliate'
 
 const SPONSORED = 'noopener noreferrer sponsored'
 const PANEL_WIDTH = 340
+const SHEET_BELOW = 640
 const MEMORY_KEY = (need: string) => `premiere:partner:${need}`
 
 interface Props {
@@ -80,7 +85,7 @@ export default function PartnerChoice({ options, need, title, className, style, 
     setOrdered(
       prior ? [...options].sort((a, b) => Number(b.id === prior) - Number(a.id === prior)) : options
     )
-    setSheet(window.innerWidth < 640)
+    setSheet(window.innerWidth < SHEET_BELOW)
     setOpen(true)
   }
 
@@ -124,7 +129,14 @@ export default function PartnerChoice({ options, need, title, className, style, 
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(place)
     }
-    const onResize = () => close(false)
+    // Phone browsers fire resize when the address bar collapses: the sheet
+    // only closes when the layout actually switches to the desktop panel.
+    const onResize = () => {
+      if (!sheet || window.innerWidth >= SHEET_BELOW) close(false)
+    }
+    // The sheet holds the page still behind it.
+    const overflow = document.body.style.overflow
+    if (sheet) document.body.style.overflow = 'hidden'
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onDown)
     window.addEventListener('scroll', onScroll, true)
@@ -135,8 +147,39 @@ export default function PartnerChoice({ options, need, title, className, style, 
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', onResize)
       cancelAnimationFrame(frame)
+      if (sheet) document.body.style.overflow = overflow
     }
   }, [open, sheet, close, place])
+
+  // Tab at either end of the list: the sheet cycles, the panel returns focus
+  // to its button (Shift+Tab stops there; Tab carries on from it).
+  const onPanelKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !panel.current) return
+    const items = Array.from(panel.current.querySelectorAll<HTMLElement>('a[href], button'))
+    if (items.length === 0) return
+    const first = items[0]
+    const lastItem = items[items.length - 1]
+    const atStart = document.activeElement === first
+    const atEnd = document.activeElement === lastItem
+    if (sheet) {
+      if (e.shiftKey && atStart) {
+        e.preventDefault()
+        lastItem.focus()
+      } else if (!e.shiftKey && atEnd) {
+        e.preventDefault()
+        first.focus()
+      }
+      return
+    }
+    if (e.shiftKey && atStart) {
+      e.preventDefault()
+      close(true)
+    } else if (!e.shiftKey && atEnd) {
+      // Focus the button without cancelling the Tab: the browser then moves
+      // on to whatever follows the button in the page.
+      close(true)
+    }
+  }
 
   if (options.length === 0) return null
 
@@ -160,12 +203,13 @@ export default function PartnerChoice({ options, need, title, className, style, 
 
   const list = open && (
     <>
-      {sheet && <div aria-hidden className="fixed inset-0 z-[60] bg-[rgba(25,23,20,0.3)]" />}
+      {sheet && <div aria-hidden className="fixed inset-0 z-[1100] bg-[rgba(25,23,20,0.3)]" />}
       <div
         ref={panel}
         role="dialog"
         aria-modal={sheet || undefined}
         aria-labelledby={headingId}
+        onKeyDown={onPanelKey}
         onBlur={(e) => {
           const next = e.relatedTarget as Node | null
           if (next && !panel.current?.contains(next) && !trigger.current?.contains(next)) close(false)
@@ -177,19 +221,19 @@ export default function PartnerChoice({ options, need, title, className, style, 
         }
         className={
           sheet
-            ? 'fixed inset-x-0 bottom-0 z-[61] max-h-[85vh] overflow-y-auto bg-stage-elevated border-t border-ivory rounded-t-[10px] pb-[max(16px,env(safe-area-inset-bottom))] text-ivory'
-            : 'fixed z-[61] bg-stage-elevated border border-ivory rounded-[6px] shadow-[0_10px_30px_rgba(25,23,20,0.16)] text-ivory'
+            ? 'fixed inset-x-0 bottom-0 z-[1101] max-h-[85vh] overflow-y-auto bg-stage-elevated border-t border-ivory rounded-t-[6px] pb-[max(16px,env(safe-area-inset-bottom))] text-ivory'
+            : 'fixed z-[1101] bg-stage-elevated border border-ivory rounded-[6px] text-ivory'
         }
       >
         <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
-          <p id={headingId} className="text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">
+          <p id={headingId} className="eyebrow">
             {title}
           </p>
           <button
             type="button"
             onClick={() => close(true)}
             aria-label="Close"
-            className="-mt-2 -mr-2 w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-full hover:bg-stage-raised"
+            className="-mt-2 -mr-2 w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full hover:bg-stage-raised transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-gold"
           >
             <X size={17} aria-hidden />
           </button>
@@ -205,32 +249,32 @@ export default function PartnerChoice({ options, need, title, className, style, 
                   remember(need, o.id)
                   close(false)
                 }}
-                className="group flex items-center gap-3 px-4 py-3 min-h-[60px] hover:bg-stage-raised focus-visible:bg-stage-raised outline-none"
+                className="group flex items-center gap-3 px-4 py-3 min-h-[60px] hover:bg-stage-raised focus-visible:bg-stage-raised outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold transition-colors duration-300"
               >
                 <span className="flex-1 min-w-0">
                   <span className="flex items-baseline gap-2">
-                    <span className="font-serif text-xl leading-tight group-hover:text-gold">{o.name}</span>
+                    <span className="font-serif text-xl leading-tight group-hover:text-gold group-focus-visible:text-gold transition-colors duration-300">{o.name}</span>
                     {o.id === last && (
-                      <span className="text-[10px] font-semibold tracking-[0.12em] uppercase text-ivory/60">
+                      <span className="text-[11px] font-semibold tracking-[0.12em] uppercase text-ivory/60">
                         Last used
                       </span>
                     )}
                   </span>
-                  <span className="block text-[13px] leading-snug text-ivory/75">{o.note}</span>
+                  <span className="block text-[13px] leading-snug text-ivory/75 line-clamp-2">{o.note}</span>
                   {o.precision === 'start' && (
                     <span className="block text-[12px] leading-snug text-ivory/60">
                       Opens their start page — choose the place and dates there.
                     </span>
                   )}
                 </span>
-                <ArrowUpRight size={16} aria-hidden className="shrink-0 text-ivory/60 group-hover:text-gold" />
+                <ArrowUpRight size={16} aria-hidden className="shrink-0 text-ivory/60 group-hover:text-gold transition-colors duration-300" />
               </a>
             </li>
           ))}
         </ul>
         <p className="px-4 py-3 border-t border-ivory text-xs leading-relaxed text-ivory/65">
           Partner links — we may earn a commission, at no cost to you.{' '}
-          <Link href="/disclosure" className="underline hover:text-gold">
+          <Link href="/disclosure" className="inline-block py-2 -my-2 underline hover:text-gold transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-gold">
             How we earn
           </Link>
         </p>

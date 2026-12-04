@@ -377,7 +377,8 @@ interface Provider {
   id: string
   name: string
   category: PartnerCategory
-  note: string
+  /** Our own words; may depend on what the link actually carries. */
+  note: string | ((ctx: TripContext) => string)
   live: () => boolean
   precision: (ctx: TripContext) => LinkPrecision
   build: (ctx: TripContext) => string
@@ -393,7 +394,7 @@ const PROVIDERS: Provider[] = [
     id: 'booking',
     name: 'Booking.com',
     category: 'hotels',
-    note: 'Hotels and apartments near the house, on your dates',
+    note: (c) => (c.startDate ? 'Hotels and apartments, on your dates' : 'Hotels and apartments in the city'),
     live: () => PARTNER_STATUS.booking,
     precision: (c) => (c.startDate ? 'dated' : 'place'),
     build: hotelsUrl,
@@ -404,7 +405,7 @@ const PROVIDERS: Provider[] = [
     id: 'google-flights',
     name: 'Google Flights',
     category: 'flights',
-    note: 'Compare airlines on your dates',
+    note: (c) => (c.startDate ? 'Compare airlines on your dates' : 'Compare airlines to the city'),
     live: () => false,
     precision: (c) => (c.startDate ? 'dated' : 'place'),
     build: flightsUrl,
@@ -414,8 +415,8 @@ const PROVIDERS: Provider[] = [
     id: 'kiwi',
     name: 'Kiwi.com',
     category: 'flights',
-    note: 'Combines airlines for cheaper routes',
-    live: () => true,
+    note: 'Routes that join separate airlines',
+    live: () => PARTNER_STATUS.kiwi,
     precision: () => 'start',
     build: () => kiwiUrl(),
     rank: () => 2,
@@ -436,7 +437,7 @@ const PROVIDERS: Provider[] = [
     id: 'welcomepickups',
     name: 'Welcome Pickups',
     category: 'transfers',
-    note: 'A driver meets you at arrivals, price agreed in advance',
+    note: 'A driver meets you at arrivals, fixed price',
     live: () => PARTNER_STATUS.welcomepickups,
     precision: (c) => (WELCOME_PICKUPS_CITIES.has(citySlug(c.city)) ? 'place' : 'start'),
     build: transfersUrl,
@@ -477,7 +478,7 @@ const PROVIDERS: Provider[] = [
     id: 'klook',
     name: 'Klook',
     category: 'experiences',
-    note: 'Passes, tours and tickets — strongest across Asia',
+    note: 'Passes, tours and tickets',
     live: () => PARTNER_STATUS.klook,
     precision: () => 'place',
     build: klookUrl,
@@ -489,7 +490,7 @@ const PROVIDERS: Provider[] = [
     id: 'airalo',
     name: 'Airalo',
     category: 'esim',
-    note: 'An eSIM for this country, installed before you fly',
+    note: 'A travel eSIM, installed before you fly',
     live: () => PARTNER_STATUS.airalo,
     precision: (c) => (AIRALO_COUNTRY.has(c.country) ? 'place' : 'start'),
     build: esimUrl,
@@ -509,7 +510,8 @@ const PROVIDERS: Provider[] = [
 
 /** A link's sub-id names the surface AND the site: "perf-desk_klook". */
 function withSite(ctx: TripContext, id: string): TripContext {
-  return ctx.placement ? { ...ctx, placement: `${ctx.placement}_${id}` } : ctx
+  // Trim the surface name, never the site, so the 40-char sub-id keeps both.
+  return ctx.placement ? { ...ctx, placement: `${ctx.placement.slice(0, 39 - id.length)}_${id}` } : ctx
 }
 
 /**
@@ -527,7 +529,7 @@ export function partnerOptions(category: PartnerCategory, ctx: TripContext, lead
         option: {
           id: p.id,
           name: p.name,
-          note: p.note,
+          note: typeof p.note === 'function' ? p.note(ctx) : p.note,
           href: p.build(withSite(ctx, p.id)),
           precision,
           live: p.live(),
@@ -565,13 +567,15 @@ export const PARTNER_STATUS = {
   flights: false, // Google Flights stand-in — Kiwi.com earns, undated, beside it
 } as const
 
-const BUNDLE_CATEGORY: Record<BundleKey, { category: PartnerCategory; lead?: string }> = {
+/** `skip`: sites another step already offers (the tours step lists GetYourGuide;
+ *  the attractions step need not repeat it). */
+const BUNDLE_CATEGORY: Record<BundleKey, { category: PartnerCategory; lead?: string; skip?: string[] }> = {
   hotels: { category: 'hotels' },
   experiences: { category: 'experiences' },
   flights: { category: 'flights' },
   trains: { category: 'trains' },
   transfers: { category: 'transfers' },
-  attractions: { category: 'experiences', lead: 'tiqets' },
+  attractions: { category: 'experiences', lead: 'tiqets', skip: ['getyourguide'] },
   esim: { category: 'esim' },
 }
 
@@ -589,8 +593,8 @@ export function tripBundle(ctx: TripContext): BundleLink[] {
     { key: 'esim', label: 'Travel eSIM' },
   ]
   return steps.map(({ key, label }) => {
-    const { category, lead } = BUNDLE_CATEGORY[key]
-    const options = partnerOptions(category, ctx, lead)
+    const { category, lead, skip } = BUNDLE_CATEGORY[key]
+    const options = partnerOptions(category, ctx, lead).filter((o) => !skip?.includes(o.id))
     return { key, label, partner: options[0].name, href: options[0].href, live: options[0].live, options }
   })
 }

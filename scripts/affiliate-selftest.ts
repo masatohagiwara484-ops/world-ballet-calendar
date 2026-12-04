@@ -147,7 +147,17 @@ async function main() {
       const opts = a.partnerOptions(c, vienna)
       assert.ok(opts.length >= 1 && opts.length <= a.MAX_CHOICES, `${c}: ${opts.length}`)
       assert.equal(new Set(opts.map((o) => o.id)).size, opts.length, `${c}: duplicate site`)
-      for (const o of opts) assert.equal(url(o.href).protocol, 'https:')
+      for (const o of opts) {
+        assert.equal(url(o.href).protocol, 'https:')
+        assert.ok(['dated', 'place', 'start'].includes(o.precision), `${o.id}: precision`)
+        assert.equal(typeof o.live, 'boolean', `${o.id}: live`)
+      }
+      // A long placement still ends in the site, after the 40-char cap.
+      const long = a.partnerOptions(c, { ...vienna, placement: 'x'.repeat(60) })
+      for (const o of long) {
+        const sub = url(o.href).searchParams.get('sub_id') ?? url(o.href).searchParams.get('cmp') ?? url(o.href).searchParams.get('label')
+        if (sub) assert.ok(sub.length <= 40 && sub.endsWith(`_${o.id}`), `${o.id}: ${sub}`)
+      }
     }
     const ids = (c: (typeof cats)[number], ctx: import('../src/lib/affiliate').TripContext = vienna, lead?: string) => a.partnerOptions(c, ctx, lead).map((o) => o.id)
     assert.deepEqual(ids('esim'), ['airalo', 'yesim'])
@@ -167,6 +177,10 @@ async function main() {
       assert.equal(b.href, b.options[0].href)
       assert.equal(b.partner, b.options[0].name)
     }
+    // The attractions step does not repeat the tours step's GetYourGuide.
+    const bundle = Object.fromEntries(a.tripBundle(vienna).map((b) => [b.key, b.options.map((o) => o.id)]))
+    assert.deepEqual(bundle.attractions, ['tiqets', 'klook'])
+    assert.deepEqual(bundle.experiences, ['getyourguide', 'tiqets', 'klook'])
     // Dates carried into the hotel choice.
     assert.equal(url(a.partnerOptions('hotels', vienna)[0].href).searchParams.get('checkin'), '2026-12-18')
 

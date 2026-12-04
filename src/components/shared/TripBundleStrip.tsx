@@ -195,22 +195,22 @@ function StepCard({ step, index }: { step: Step; index: number }) {
   const { Icon } = step
   return (
     <StepLink step={step} className="glass-card specular rounded-glass p-6 block group">
-      <div className="flex items-start justify-between mb-5">
+      <span className="flex items-start justify-between mb-5">
         <span className="font-serif text-gold-deep/60 text-2xl leading-none tabular-nums">
           {String(index + 1).padStart(2, '0')}
         </span>
         <Icon size={20} className="text-gold-deep" />
-      </div>
-      <p className="text-ivory text-base font-medium leading-snug mb-1 group-hover:text-gold transition-colors">
+      </span>
+      <span className="block text-ivory text-base font-medium leading-snug mb-1 group-hover:text-gold transition-colors">
         {step.label}
-      </p>
-      <p className="text-ivory/45 text-[11px] tracking-[0.12em] uppercase flex items-center gap-1.5">
+      </span>
+      <span className="text-ivory/45 text-[11px] tracking-[0.12em] uppercase flex items-center gap-1.5">
         {step.sub}
         <ExternalLink
           size={11}
           className="text-ivory/30 group-hover:text-gold-deep transition-colors"
         />
-      </p>
+      </span>
     </StepLink>
   )
 }

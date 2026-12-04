@@ -9,12 +9,21 @@ lives in `docs/ROADMAP.md` (P4 / M6); this file is the how-to.
 | パートナー | 用途 | 収益化 | 備考 |
 |---|---|---|---|
 | GetYourGuide | 観光・ツアー | ✅ 稼働中 | 直接提携 `partner_id=UCDLK80`（コードに既定値あり） |
-| Booking.com | ホテル | ❌ ID なし | リンクは通常の検索として機能 |
-| Tiqets | 美術館・観光施設 | ✅ 稼働（2026-12-04） | Travelpayouts 経由 `p=2074` `campaign_id=89`（コードに既定値あり） |
-| Trainline | 鉄道 | ❌ ID なし | 同上 |
-| Welcome Pickups | 空港送迎 | ❌ ID なし | 同上 |
-| Airalo | eSIM | ❌ ID なし | 同上 |
-| Google Flights | 航空券 | — | 提携プログラムなし（通常リンク） |
+| Tiqets | 美術館・観光施設 | ✅ 稼働 | Travelpayouts `p=2074` `campaign_id=89` |
+| Klook | 観光（アジアで先頭） | ✅ 稼働 | Travelpayouts `p=4110` `campaign_id=137` |
+| Welcome Pickups | 空港送迎 | ✅ 稼働 | Travelpayouts `p=8919` `campaign_id=627` |
+| GetTransfer | 空港送迎 | ✅ 稼働 | Travelpayouts `p=4439` `campaign_id=147` |
+| Airalo | eSIM | ✅ 稼働 | Travelpayouts `p=8310` `campaign_id=541` |
+| Yesim | eSIM | ✅ 稼働 | Travelpayouts `p=5998` `campaign_id=224` |
+| Kiwi.com | 航空券 | ✅ 稼働（日付なし） | 短縮リンク `kiwi.tpo.lv/WeFdCrzp`（`NEXT_PUBLIC_KIWI_LINK` で差し替え可） |
+| Booking.com | ホテル | ⏳ 審査待ち | 承認までは通常の検索リンク |
+| Trainline | 鉄道 | ⏳ 審査待ち | 同上 |
+| Google Flights | 航空券 | — | 提携なし（一時的。後で差し替え予定） |
+
+**選択式ボタン（2026-12-04）:** どの旅行ボタンも、押すとその用途のサイトだけ（最大 4 件）を
+一覧で出す（`src/components/shared/PartnerChoice.tsx`、候補は `partnerOptions()`）。
+サイトが 1 件だけの用途はボタン自体がそのリンク。サイトの追加・削除は
+`src/lib/affiliate.ts` の `PROVIDERS` に 1 行足す／消すだけ。
 
 ## 2. 申請の方針 — Travelpayouts を 1 本目にする
 
