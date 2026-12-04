@@ -3,7 +3,7 @@
  * to decide what is actually on stage. Run: npm run nights:selftest
  */
 import assert from 'node:assert/strict'
-import { hasNightIn, isPastNight, nightState, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
+import { byMonth, hasNightIn, isPastNight, nightRows, nightState, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
 import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
 import { toCast, toNightStatus, toTime } from './scrapers/normalize'
@@ -239,6 +239,23 @@ t('hash ignores nothing a traveller cares about', () => {
   assert.notEqual(a.content_hash, b.content_hash)
   assert.notEqual(a.content_hash, c.content_hash)
   assert.equal(a.content_hash, toFields(incoming('2026-12-12', '19:30:00'), null).content_hash)
+})
+
+t('performance page rows: past and cancelled never bookable, next = first night ahead', () => {
+  // 12 Dec 2026, 15:00 in London: the matinée has started, the evening is ahead.
+  const now = new Date('2026-12-12T15:00:00Z')
+  const rows = nightRows(run, LONDON, now)!
+  assert.equal(rows.length, 6, 'cancelled nights are listed too')
+  const at = (d: string, t: string | null) => rows.find((r) => r.night.date === d && (r.night.start_time ?? null) === t)!
+  assert.ok(at('2026-12-10', '19:30').past && !at('2026-12-10', '19:30').bookable)
+  assert.ok(at('2026-12-12', '14:00').past, 'matinée already started')
+  assert.ok(at('2026-12-12', '19:30').isNext && at('2026-12-12', '19:30').bookable)
+  assert.ok(at('2026-12-15', '19:30').cancelled && !at('2026-12-15', '19:30').bookable)
+  assert.ok(at('2026-12-20', null).bookable, 'sold out is still a night ahead (returns)')
+  assert.equal(rows.filter((r) => r.isNext).length, 1)
+  assert.equal(nightRows(fallback, LONDON, now), null)
+  const months = byMonth([...rows, { ...rows[0], night: night('2027-01-03', '19:30') }])
+  assert.deepEqual(months.map(([m, r]) => [m, r.length]), [['2026-12', 6], ['2027-01', 1]])
 })
 
 console.log(`\n✓ nights self-test passed (${passed} checks)`)
