@@ -73,7 +73,7 @@ Environment Variables**。Environment は **Production と Preview の両方** �
 | `NEXT_PUBLIC_TP_P_AIRALO` | Airalo のリンクの `p=` | 〃 |
 | `NEXT_PUBLIC_TP_CAMPAIGN_<BRAND>` | そのブランドのリンクに `campaign_id=` があればその値 | 任意 |
 
-`<BRAND>` = `BOOKING` · `GYG` · `TIQETS` · `TRAINLINE` · `WELCOME_PICKUPS` · `AIRALO`。
+`<BRAND>` = `BOOKING` · `TIQETS` · `TRAINLINE` · `WELCOME_PICKUPS` · `AIRALO`。
 `marker` と、そのブランドの `p` の **両方** が入ったブランドだけが Travelpayouts 経由に切り替わる。
 
 ### 直接提携（Travelpayouts を使わないブランド）

@@ -20,7 +20,8 @@
  *       NEXT_PUBLIC_TP_TRS               — the project id ("trs") of premierestages.com
  *       NEXT_PUBLIC_TP_P_<BRAND>         — the brand's program id ("p"), one per brand
  *       NEXT_PUBLIC_TP_CAMPAIGN_<BRAND>  — optional "campaign_id", if the generated link has one
- *     <BRAND> = BOOKING · GYG · TIQETS · TRAINLINE · WELCOME_PICKUPS · AIRALO.
+ *     <BRAND> = BOOKING · TIQETS · TRAINLINE · WELCOME_PICKUPS · AIRALO. (GetYourGuide
+ *     stays on its direct partner id, which is built in.)
  *     Copy the values from one link made with the Travelpayouts link generator
  *     for that brand — never guess them.
  *
@@ -33,7 +34,7 @@
  */
 import { addDaysISO } from './dates'
 import { citySlug } from './geo'
-import { nightState } from './nights'
+import { nightState, venueNow } from './nights'
 import type { PerformanceNight } from './types'
 
 export interface TripContext {
@@ -67,10 +68,9 @@ const AIRALO_REF = env(process.env.NEXT_PUBLIC_AIRALO_REF)
 // Travelpayouts. Literal process.env reads — Next inlines only these.
 const TP_MARKER = env(process.env.NEXT_PUBLIC_TP_MARKER)
 const TP_TRS = env(process.env.NEXT_PUBLIC_TP_TRS)
-type TpBrand = 'booking' | 'gyg' | 'tiqets' | 'trainline' | 'welcomepickups' | 'airalo'
+type TpBrand = 'booking' | 'tiqets' | 'trainline' | 'welcomepickups' | 'airalo'
 const TP_PROGRAM: Record<TpBrand, { p?: string; campaign?: string }> = {
   booking: { p: env(process.env.NEXT_PUBLIC_TP_P_BOOKING), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_BOOKING) },
-  gyg: { p: env(process.env.NEXT_PUBLIC_TP_P_GYG), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_GYG) },
   tiqets: { p: env(process.env.NEXT_PUBLIC_TP_P_TIQETS), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_TIQETS) },
   trainline: { p: env(process.env.NEXT_PUBLIC_TP_P_TRAINLINE), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_TRAINLINE) },
   welcomepickups: {
@@ -144,7 +144,7 @@ export function experiencesUrl(ctx: TripContext): string {
     const sid = subId(ctx.placement)
     if (sid) params.set('cmp', sid)
   }
-  return earn('gyg', `https://www.getyourguide.com/s/?${params.toString()}`, Boolean(GYG_PID), ctx.placement)
+  return `https://www.getyourguide.com/s/?${params.toString()}`
 }
 
 /** Museums & attractions in the city (Tiqets). */
@@ -170,26 +170,28 @@ export function flightsUrl(ctx: TripContext): string {
 }
 
 /**
- * Countries whose cities Trainline sells between — a route page is only built
- * when BOTH ends are here, else the link falls back to the Trainline home page
- * (never a dead route page).
+ * City pairs with a Trainline route page ("/en/train-times/<a>-to-<b>"),
+ * either direction: the main rail routes between our European houses. Any
+ * other hop opens the Trainline home page — never a guessed, possibly dead
+ * route page. Add a pair only after opening its page.
  */
-const TRAINLINE_COUNTRIES = new Set([
-  'United Kingdom', 'France', 'Belgium', 'Netherlands', 'Germany', 'Austria', 'Switzerland',
-  'Italy', 'Spain', 'Czech Republic', 'Czechia', 'Hungary', 'Denmark', 'Sweden', 'Poland',
-])
+const TRAINLINE_ROUTES = new Set(
+  [
+    'london|paris', 'london|amsterdam', 'london|birmingham', 'paris|amsterdam', 'paris|zurich',
+    'paris|stuttgart', 'paris|munich', 'paris|milan', 'milan|zurich', 'milan|munich', 'milan|vienna',
+    'vienna|munich', 'vienna|budapest', 'vienna|zurich', 'vienna|berlin', 'munich|stuttgart',
+    'munich|berlin', 'munich|zurich', 'munich|hamburg', 'stuttgart|zurich', 'berlin|hamburg',
+    'hamburg|copenhagen', 'hamburg|amsterdam', 'copenhagen|stockholm', 'berlin|copenhagen',
+    'amsterdam|berlin', 'amsterdam|the-hague',
+  ].flatMap((pair) => [pair, pair.split('|').reverse().join('|')])
+)
 
 /**
- * Trains (Trainline). With an origin it opens the route page for that pair
+ * Trains (Trainline). With an origin on a known route it opens that route page
  * ("/en/train-times/vienna-to-budapest"); without one, the home page.
  */
 export function trainsUrl(ctx: TripContext): string {
-  const routable =
-    ctx.fromCity &&
-    ctx.fromCountry &&
-    TRAINLINE_COUNTRIES.has(ctx.fromCountry) &&
-    TRAINLINE_COUNTRIES.has(ctx.country) &&
-    citySlug(ctx.fromCity) !== citySlug(ctx.city)
+  const routable = Boolean(ctx.fromCity) && TRAINLINE_ROUTES.has(`${citySlug(ctx.fromCity!)}|${citySlug(ctx.city)}`)
   const base = routable
     ? `https://www.thetrainline.com/en/train-times/${citySlug(ctx.fromCity!)}-to-${citySlug(ctx.city)}`
     : 'https://www.thetrainline.com/'
@@ -240,12 +242,7 @@ export function performanceStay(
   now: Date = new Date()
 ): { startDate: string; endDate: string } {
   const state = nightState(p, tz, now)
-  const venueToday = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz ?? 'UTC',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now)
+  const venueToday = venueNow(tz, now).date
   const checkIn = state.next?.date ?? (p.start_date > venueToday ? p.start_date : venueToday)
   return { startDate: checkIn, endDate: addDaysISO(checkIn, 2) }
 }
@@ -290,7 +287,7 @@ export interface BundleLink {
 /** Per-partner affiliate state — drives the /partners status board. */
 export const PARTNER_STATUS = {
   booking: Boolean(BOOKING_AID) || viaTp('booking'),
-  getyourguide: Boolean(GYG_PID) || viaTp('gyg'),
+  getyourguide: Boolean(GYG_PID),
   tiqets: Boolean(TIQETS_PID) || viaTp('tiqets'),
   trainline: Boolean(TRAINLINE_PID) || viaTp('trainline'),
   welcomepickups: Boolean(WELCOME_PICKUPS_REF) || viaTp('welcomepickups'),

@@ -20,7 +20,6 @@ const ID_VARS = [
   'NEXT_PUBLIC_TP_MARKER',
   'NEXT_PUBLIC_TP_TRS',
   'NEXT_PUBLIC_TP_P_BOOKING',
-  'NEXT_PUBLIC_TP_P_GYG',
   'NEXT_PUBLIC_TP_P_TIQETS',
   'NEXT_PUBLIC_TP_P_TRAINLINE',
   'NEXT_PUBLIC_TP_P_WELCOME_PICKUPS',
@@ -79,8 +78,18 @@ async function main() {
       'https://www.thetrainline.com/en/train-times/vienna-to-budapest'
     )
     assert.equal(
+      a.trainsUrl({ city: 'Vienna', country: 'Austria', fromCity: 'Budapest', fromCountry: 'Hungary' }),
+      'https://www.thetrainline.com/en/train-times/budapest-to-vienna',
+      'routes work both ways'
+    )
+    assert.equal(
       a.trainsUrl({ city: 'Saint Petersburg', country: 'Russia', fromCity: 'Moscow', fromCountry: 'Russia' }),
       'https://www.thetrainline.com/'
+    )
+    assert.equal(
+      a.trainsUrl({ city: 'Birmingham', country: 'United Kingdom', fromCity: 'Stuttgart', fromCountry: 'Germany' }),
+      'https://www.thetrainline.com/',
+      'a pair with no known route page opens the home page'
     )
 
     // Flights: origin and dates carried; a one-way leg has no return.
@@ -169,7 +178,7 @@ async function main() {
     // campaign_id only where set
     assert.equal(url(a.attractionsUrl(vienna)).searchParams.get('campaign_id'), '89')
     assert.equal(h.searchParams.get('campaign_id'), null)
-    // GYG has its built-in direct id → stays direct, never double-tracked.
+    // GYG has its built-in direct id → never wrapped, never double-tracked.
     assert.equal(url(a.experiencesUrl(vienna)).hostname, 'www.getyourguide.com')
     // Flights have no programme → untouched.
     assert.equal(url(a.flightsUrl(vienna)).hostname, 'www.google.com')
