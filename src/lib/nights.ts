@@ -178,3 +178,44 @@ export function byMonth<T extends { night: PerformanceNight }>(rows: T[]): [stri
   }
   return out
 }
+
+const nextDay = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Is the run on stage on some day in [from, to] (both inclusive; either end
+ * open)? A run with published nights counts only on a real night; a fallback
+ * run counts by its span. THE rule for every "what's on between these dates"
+ * list — home, this week, city stays, search date filters.
+ */
+export function playsIn(p: WithNights, from?: string | null, to?: string | null): boolean {
+  const a = from || '0000-01-01'
+  // Half-open bound: the day after `to`; an open end stays a plain far-future date.
+  const b = to ? nextDay(to) : '9999-12-31'
+  return hasNightIn(p, a, b).hit
+}
+
+/**
+ * The run's real first and last night when its nights are published
+ * (cancelled ones ignored), else its stored span. `null` when every published
+ * night was cancelled — nothing is on.
+ */
+export function runSpan(p: WithNights): { start: string; end: string } | null {
+  const n = nightsOf(p)
+  if (!n) return { start: p.start_date, end: p.end_date }
+  if (n.length === 0) return null
+  return { start: n[0].date, end: n[n.length - 1].date }
+}
+
+/**
+ * The first day on/after `today` the run is on stage: its next real night when
+ * published, else today (running) or its opening. `null` = nothing ahead.
+ */
+export function nextOnStage(p: WithNights, today: string): string | null {
+  const n = nightsOf(p)
+  if (!n) return p.end_date < today ? null : p.start_date > today ? p.start_date : today
+  return n.find((x) => x.date >= today)?.date ?? null
+}

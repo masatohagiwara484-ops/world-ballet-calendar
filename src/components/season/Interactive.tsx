@@ -134,11 +134,18 @@ export function TimelineView({
         <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] bg-gold" />Ballet</span>
         <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] border border-ivory bg-stage-elevated" />Opera</span>
         <span className="inline-flex items-center gap-2"><span className="h-4 border-l border-dashed border-gold" />Today</span>
+        <span className="inline-flex items-center gap-2">
+          <span className="relative w-6 h-3 rounded-[2px] bg-gold">
+            <span className="absolute bottom-0 left-[30%] h-[5px] border-l-2 border-stage" />
+            <span className="absolute bottom-0 left-[70%] h-[5px] border-l-2 border-stage" />
+          </span>
+          A performance
+        </span>
         <span className="md:hidden">Swipe sideways for later months →</span>
       </div>
       <p className="-mt-1 mb-3 text-[13px] text-ivory/70 max-w-3xl">
         A bar runs from a production&rsquo;s first night to its last — not every date inside it is a performance.
-        Open a bar for the exact nights where the house has published them.
+        Where the house has published its nights, each one is marked on the bar; open a bar for dates and times.
       </p>
 
       <div ref={scroller} className="overflow-x-auto -mx-4 md:mx-0">
@@ -177,7 +184,9 @@ export function TimelineView({
                     const on = selId === b.run.id
                     const top = 7 + b.lane * LANE
                     const href = viewHref(params, { run: b.run.id })
-                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(b.run.start_date, b.run.end_date)}`
+                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(b.run.start_date, b.run.end_date)}, ${
+                      b.ticks ? `${b.ticks.length} ${b.ticks.length === 1 ? 'performance' : 'performances'} shown` : NIGHTS_TBC.toLowerCase()
+                    }`
                     const pick = (e: React.MouseEvent) => {
                       e.preventDefault()
                       choose(on ? null : b.run.id)
@@ -197,7 +206,15 @@ export function TimelineView({
                           )}
                           style={{ left: `${b.left}%`, width: `${b.width}%`, top }}
                         >
-                          {b.inside && <span className="text-xs font-medium whitespace-nowrap">{b.run.title}</span>}
+                          {b.ticks?.map((t) => (
+                            <span
+                              key={t}
+                              aria-hidden
+                              className={clsx('absolute bottom-0 h-[6px] border-l-2 -translate-x-1/2', ballet ? 'border-stage' : 'border-ivory')}
+                              style={{ left: `${t}%` }}
+                            />
+                          ))}
+                          {b.inside && <span className="relative text-xs font-medium whitespace-nowrap">{b.run.title}</span>}
                         </a>
                         {!b.inside && (
                           <a

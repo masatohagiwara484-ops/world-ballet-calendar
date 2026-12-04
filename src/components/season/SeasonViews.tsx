@@ -15,9 +15,9 @@ import { addDaysISO } from '@/lib/dates'
 import { flightsUrl, hotelsUrl, trainsUrl, type TripContext } from '@/lib/affiliate'
 import { KIND_LABEL } from '@/components/shared/design'
 import { formatRange } from '@/components/shared/format'
-import { citySlug, regionOf } from '@/lib/geo'
+import { citySlug, regionOf, timezoneOf } from '@/lib/geo'
 import { SITE_URL } from '@/lib/site'
-import { nightsIn, nightTime, NIGHTS_TBC } from '@/lib/nights'
+import { nightsIn, nightsLabel, nightTime, runSpan, NIGHTS_TBC } from '@/lib/nights'
 import {
   TRIP_MAX_NIGHTS,
   TRIP_MIN_NIGHTS,
@@ -70,6 +70,7 @@ export function LedgerView({ runs, today, to, params }: { runs: Run[]; today: st
                     <div key={`${e.run.id}-${e.type}`} className="grid grid-cols-[1fr_auto] sm:grid-cols-[96px_1fr_auto] gap-x-3 gap-y-1 items-center py-2.5 border-t border-[rgba(25,23,20,0.16)]">
                       <span className={clsx('col-span-2 sm:col-span-1 justify-self-start text-[11px] font-semibold tracking-[0.1em] uppercase', e.type === 'closes' ? 'text-ivory border-b border-ivory' : 'text-gold')}>
                         {e.type === 'opens' ? 'Opens' : e.type === 'closes' ? 'Last night' : 'One night'}
+                        {e.night && nightTime(e.night) && <span className="ml-1.5 font-normal tracking-normal normal-case">{nightTime(e.night)}</span>}
                       </span>
                       <span className="min-w-0">
                         <Link href={`/performances/${e.run.id}`} className="font-serif text-xl leading-tight hover:text-gold">
@@ -96,12 +97,12 @@ export function LedgerView({ runs, today, to, params }: { runs: Run[]; today: st
         {long.length > 0 && (
           <div className="bg-ivory text-stage rounded-[6px] p-5">
             <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-stage/75">Playing now, for weeks</p>
-            <p className="mt-1.5 font-serif text-2xl leading-tight">Long runs you can catch any night</p>
+            <p className="mt-1.5 font-serif text-2xl leading-tight">Long runs still to catch</p>
             {long.map((r) => (
               <Link key={r.id} href={`/performances/${r.id}`} className="block py-2.5 border-t border-[rgba(243,238,230,0.2)] mt-2.5 first-of-type:mt-3 hover:opacity-80">
                 <span className="block font-serif text-lg leading-tight">{r.title}</span>
                 <span className="text-xs opacity-75">
-                  {r.company.name} · until {short(r.end_date)}
+                  {r.company.name} · until {short(runSpan(r)?.end ?? r.end_date)} · {nightsLabel(r, timezoneOf(r.company.city, r.company.country_code))}
                 </span>
               </Link>
             ))}
@@ -203,7 +204,7 @@ export function TripsView({ runs, today, params, more }: { runs: Run[]; today: s
 const LEG_COLORS = ['bg-gold text-stage', 'bg-ivory text-stage', 'bg-gold-ink text-stage']
 
 function TripPlanCard({ plan }: { plan: TripPlan }) {
-  const { legs, hops, productions } = plan
+  const { legs, hops, productions, confirmed } = plan
   const nights = (l: TripLeg) => daysBetween(l.checkIn, l.checkOut)
   const total = legs.reduce((t, l) => t + nights(l), 0)
   const travel = hops.reduce((t, h) => t + h, 0)
@@ -237,7 +238,8 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
   return (
     <article className="min-w-0 border border-ivory bg-stage-elevated rounded-[6px] p-5 md:p-6">
       <p className={eyebrow}>
-        {productions} {productions === 1 ? 'production' : 'productions'} · {total} nights · {travel.toLocaleString('en-GB')} km between cities
+        {productions} {productions === 1 ? 'production' : 'productions'}
+        {confirmed > 0 && confirmed < productions ? ` (${confirmed} on confirmed nights)` : ''} · {total} nights · {travel.toLocaleString('en-GB')} km between cities
       </p>
       <h3 className="mt-1.5 font-serif text-3xl md:text-4xl leading-tight">
         {legs.map((l, i) => (
@@ -345,6 +347,8 @@ export function SubscribeCard({ kind }: { kind: KindFilter }) {
   const path = `/calendar/feed.ics${kind !== 'all' ? `?kind=${kind}` : ''}`
   const https = `${SITE_URL}${path}`
   const webcal = https.replace(/^https?:\/\//, 'webcal://')
+  // One timed event per published night; runs without nights keep their opening and last-night entries.
+  const every = `${SITE_URL}/calendar/feed.ics?nights=1${kind !== 'all' ? `&kind=${kind}` : ''}`.replace(/^https?:\/\//, 'webcal://')
   return (
     <div id="subscribe" className="scroll-mt-28 border border-ivory bg-stage-elevated rounded-[6px] p-5">
       <p className={eyebrow}>Subscribe</p>
@@ -360,9 +364,14 @@ export function SubscribeCard({ kind }: { kind: KindFilter }) {
           Google Calendar <ArrowUpRight size={14} aria-hidden />
         </a>
       </div>
-      <a href={path} className="mt-3 inline-flex min-h-[40px] items-center text-sm text-ivory/75 underline hover:text-gold">
-        Download the .ics file
-      </a>
+      <div className="mt-3 flex flex-wrap gap-x-5">
+        <a href={path} className="inline-flex min-h-[40px] items-center text-sm text-ivory/75 underline hover:text-gold">
+          Download the .ics file
+        </a>
+        <a href={every} className="inline-flex min-h-[40px] items-center text-sm text-ivory/75 underline hover:text-gold">
+          Or every performance, with curtain times
+        </a>
+      </div>
     </div>
   )
 }

@@ -156,9 +156,18 @@ export interface FeedEntry {
   location?: string
   url?: string
   description?: string
+  /**
+   * Curtain time (HH:MM, venue-local) + the venue's IANA zone: the entry becomes
+   * a timed event in the house's own clock. Absent = all-day (time unpublished).
+   */
+  time?: string
+  tz?: string
 }
 
-/** A complete VCALENDAR with one all-day VEVENT per entry. */
+/** Calendar block for a timed night. The house publishes curtain-up, not the end. */
+export const FEED_EVENT_HOURS = 3
+
+/** A complete VCALENDAR: an all-day VEVENT per entry, or a timed one when the curtain time is known. */
 export function icsFeed(name: string, entries: FeedEntry[]): string {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -175,13 +184,14 @@ export function icsFeed(name: string, entries: FeedEntry[]): string {
       'BEGIN:VEVENT',
       `UID:${escapeICS(e.uid)}@premiere`,
       `DTSTAMP:${compact(e.date)}T000000Z`,
-      `DTSTART;VALUE=DATE:${compact(e.date)}`,
-      `DTEND;VALUE=DATE:${compact(nextDay(e.date))}`,
+      ...(e.time && e.tz
+        ? [`DTSTART;TZID=${e.tz}:${compact(e.date)}T${e.time.replace(':', '').slice(0, 4)}00`, `DURATION:PT${FEED_EVENT_HOURS}H`]
+        : [`DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(nextDay(e.date))}`]),
       `SUMMARY:${escapeICS(e.summary)}`,
       ...(e.location ? [`LOCATION:${escapeICS(e.location)}`] : []),
       ...(e.description || e.url ? [`DESCRIPTION:${escapeICS([e.description, e.url].filter(Boolean).join('\n\n'))}`] : []),
       ...(e.url ? [`URL:${escapeICS(e.url)}`] : []),
-      'TRANSP:TRANSPARENT',
+      e.time && e.tz ? 'TRANSP:OPAQUE' : 'TRANSP:TRANSPARENT',
       'END:VEVENT'
     )
   }
