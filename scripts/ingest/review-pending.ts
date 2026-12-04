@@ -16,6 +16,7 @@
  *   npm run review:pending -- --fresh --publish    # publish just those
  *   npm run review:pending -- --stale --reject     # clear rows no recent crawl confirmed
  *   npm run review:pending -- --tidy               # reject only the obvious junk (see below)
+ *   npm run review:pending -- --fresh --except a,b --publish   # all houses but these
  *   npm run review:pending -- --restore            # put back live rows a price change pulled off
  *
  * --fresh / --stale split the queue by `last_seen_at` (every row a crawl finds
@@ -60,6 +61,7 @@ interface PendingRow {
 function parseArgs(argv: string[]) {
   return {
     slug: argv.includes('--slug') ? argv[argv.indexOf('--slug') + 1] : null,
+    except: argv.includes('--except') ? (argv[argv.indexOf('--except') + 1] ?? '').split(',').filter(Boolean) : [],
     publish: argv.includes('--publish'),
     reject: argv.includes('--reject'),
     fresh: argv.includes('--fresh'),
@@ -70,7 +72,7 @@ function parseArgs(argv: string[]) {
 }
 
 async function main(): Promise<void> {
-  const { slug, publish, reject, fresh, stale, tidy, restore } = parseArgs(process.argv.slice(2))
+  const { slug, except, publish, reject, fresh, stale, tidy, restore } = parseArgs(process.argv.slice(2))
   if (fresh && stale) {
     console.error('✗ --fresh and --stale are opposites; pass one.')
     process.exit(1)
@@ -96,6 +98,8 @@ async function main(): Promise<void> {
     .order('company_slug')
     .order('start_date')
   if (slug) query = query.eq('company_slug', slug)
+  // Hold back houses whose rows still need checking, act on everything else.
+  if (except.length) query = query.not('company_slug', 'in', `(${except.join(',')})`)
   if (fresh) query = query.gte('last_seen_at', recent)
   if (stale) query = query.or(`last_seen_at.is.null,last_seen_at.lt.${recent}`)
 
