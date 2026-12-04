@@ -108,6 +108,26 @@ export async function markSeen(client: SupabaseClient, ids: string[]): Promise<v
 }
 
 /**
+ * Update the price of rows that are ALREADY PUBLISHED, in place. A price is not
+ * a date: re-queueing a live show for approval because its cheapest remaining
+ * seat moved (Hamburg's per-night ranges shift every week) took it off the site
+ * for nothing. Dates still go through review; prices refresh silently.
+ */
+export async function updatePriceInPlace(
+  client: SupabaseClient,
+  rows: { id: string; price_range?: string | null; content_hash?: string | null }[]
+): Promise<void> {
+  for (const r of rows) {
+    const { error } = await client
+      .from('performances')
+      .update({ price_range: r.price_range ?? null, content_hash: r.content_hash ?? null })
+      .eq('id', r.id)
+      .eq('review_status', 'published')
+    if (error) console.warn(`  ! price update failed for ${r.id}: ${errMsg(error)}`)
+  }
+}
+
+/**
  * Debounce cancellations. Given the rows absent from THIS run (with their current
  * miss_count), bump each by one; return the ids that have now been missing for
  * `threshold` consecutive runs and should actually be cancelled. Rows still under

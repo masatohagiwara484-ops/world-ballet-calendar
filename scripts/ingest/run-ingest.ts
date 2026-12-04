@@ -27,7 +27,7 @@ import { formatDigest, sendDigest, sendNotice, type DigestLine } from '../../src
 import type { ScraperAdapter, RawPerformance } from '../scrapers/types'
 import { normalizeMany } from '../scrapers/normalize'
 import { contentHash, pageHash } from './hash'
-import { diffRun } from './differ'
+import { diffRun, isRunningDrift } from './differ'
 import { resolveEntities } from './resolver'
 import { extractFeed, type FeedKind } from './extract-feed'
 import { extractWpCalendar } from './extract-wp-calendar'
@@ -46,6 +46,7 @@ import {
   markCancelledPending,
   markSeen,
   bumpMisses,
+  updatePriceInPlace,
   publishIds,
   rejectIds,
   recordBatch,
@@ -709,10 +710,19 @@ interface HealthRow {
 }
 const healthRows: HealthRow[] = []
 
-/** "royal-ballet" or "wiener-staatsballett--volksoper" — unique per source. */
+/**
+ * Unique per source: the company slug, or — when a company has several sources —
+ * the source's own key ("wiener-staatsballett-volksoper"). The host-based label
+ * used on 2026-12-04 collided for NNTT's two sources on the same host.
+ */
 function sourceLabel(src: SourceConfig): string {
   const sameSlug = Object.values(ALL_SOURCES).filter((s) => s.companySlug === src.companySlug).length > 1
   if (!sameSlug) return src.companySlug
+  return Object.keys(ALL_SOURCES).find((k) => ALL_SOURCES[k] === src) ?? src.companySlug
+}
+
+/** The 2026-12-04 host-based label, so --retry still reads that report. */
+function legacyLabel(src: SourceConfig): string {
   try {
     return `${src.companySlug}--${new URL(src.url).hostname.replace(/^www\./, '').split('.')[0]}`
   } catch {
@@ -992,13 +1002,23 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // 'pending' (toRow always stamps 'pending'), silently UN-PUBLISHING rows the
   // owner already approved — the root cause of the live site going empty after a
   // re-crawl. Skipping unchanged rows preserves their published state.
-  const changed = rows.filter((r) => r.change_kind !== 'unchanged')
+  // A price-only change on a PUBLISHED row is refreshed in place and stays
+  // live; only new rows, date changes and changes to unpublished rows queue.
+  const priceOnly = rows.filter(
+    (r) => r.change_kind === 'price-changed' && existing.get(r.id)?.review_status === 'published'
+  )
+  const priceOnlyIds = new Set(priceOnly.map((r) => r.id))
+  const changed = rows.filter((r) => r.change_kind !== 'unchanged' && !priceOnlyIds.has(r.id))
   await ensureCompany(
     writer,
     companies.find((c) => c.slug === src.companySlug) as unknown as Record<string, unknown> | undefined
   )
   await upsertEntities(writer, resolved)
   const writtenIds = await writePending(writer, changed)
+  if (priceOnly.length) {
+    await updatePriceInPlace(writer, priceOnly)
+    console.log(`  · refreshed ${priceOnly.length} price(s) on live rows in place (they stay published)`)
+  }
   await upsertCredits(writer, resolved.credits)
 
   // Cancellation debounce (migration 006): every row seen this run has its miss
@@ -1254,12 +1274,32 @@ function selftest(): void {
     isExcludedForCompany('x', 'Werkeinführung')
   console.log(filterOk ? '  ✓ junk events and visiting companies are filtered, shows kept' : '  ✗ editorial filter FAILED')
 
+  // A run in progress whose listing drops past nights is NOT a date change,
+  // and its stored opening night is kept.
+  const driftEx = new Map<string, ExistingRow>([
+    ['p-run', { id: 'p-run', content_hash: 'old', start_date: '2026-11-20', end_date: '2027-01-10', price_range: '£10', review_status: 'published' }],
+  ])
+  const runDrift = diffRun(
+    [mk({ id: 'p-run', start_date: '2026-12-03', end_date: '2027-01-10', price_range: '£10', content_hash: 'new' })],
+    driftEx,
+    '2026-12-03'
+  )
+  const driftRunOk =
+    runDrift.rows[0]?.change_kind === 'unchanged' &&
+    runDrift.rows[0]?.start_date === '2026-11-20' &&
+    !isRunningDrift({ start_date: '2027-02-01', end_date: '2027-01-10' }, driftEx.get('p-run')!, '2026-12-03')
+  console.log(
+    driftRunOk
+      ? '  ✓ a run in progress keeps its opening night (no false date change)'
+      : `  ✗ running-drift FAILED (${runDrift.rows[0]?.change_kind} ${runDrift.rows[0]?.start_date})`
+  )
+
   // Month-paged calendars: the template expands across the year boundary.
   const mu = expandMonthUrls('https://h/cal/{YYYY}-{MM}/', 3, new Date('2026-11-15T00:00:00Z'))
   const monthOk = mu.join(' ') === 'https://h/cal/2026-11/ https://h/cal/2026-12/ https://h/cal/2027-01/'
   console.log(monthOk ? '  ✓ month-URL template expands across the year boundary' : `  ✗ month-URL expansion FAILED (${mu.join(' ')})`)
 
-  if (!ok || !guardOk || !driftOk || !goneOk || !groundOk || !filterOk || !monthOk) process.exit(1)
+  if (!ok || !guardOk || !driftOk || !goneOk || !groundOk || !filterOk || !monthOk || !driftRunOk) process.exit(1)
 }
 
 const badge = (k?: string) =>
@@ -1295,7 +1335,7 @@ async function main(): Promise<void> {
   }
 
   const selected = retryLabels
-    ? Object.values(ALL_SOURCES).filter((s) => retryLabels!.has(sourceLabel(s)))
+    ? Object.values(ALL_SOURCES).filter((s) => retryLabels!.has(sourceLabel(s)) || retryLabels!.has(legacyLabel(s)))
     : args.all
       ? Object.values(ALL_SOURCES)
       : args.adapter && ALL_SOURCES[args.adapter]

@@ -16,6 +16,7 @@
  *   npm run review:pending -- --fresh --publish    # publish just those
  *   npm run review:pending -- --stale --reject     # clear rows no recent crawl confirmed
  *   npm run review:pending -- --tidy               # reject only the obvious junk (see below)
+ *   npm run review:pending -- --restore            # put back live rows a price change pulled off
  *
  * --fresh / --stale split the queue by `last_seen_at` (every row a crawl finds
  * is stamped). A row that sat in the queue for months while its house changed
@@ -64,11 +65,12 @@ function parseArgs(argv: string[]) {
     fresh: argv.includes('--fresh'),
     stale: argv.includes('--stale'),
     tidy: argv.includes('--tidy'),
+    restore: argv.includes('--restore'),
   }
 }
 
 async function main(): Promise<void> {
-  const { slug, publish, reject, fresh, stale, tidy } = parseArgs(process.argv.slice(2))
+  const { slug, publish, reject, fresh, stale, tidy, restore } = parseArgs(process.argv.slice(2))
   if (fresh && stale) {
     console.error('✗ --fresh and --stale are opposites; pass one.')
     process.exit(1)
@@ -106,6 +108,10 @@ async function main(): Promise<void> {
 
   if (tidy) {
     await tidyQueue(client, rows)
+    return
+  }
+  if (restore) {
+    await restorePriceOnly(client, rows)
     return
   }
 
@@ -235,6 +241,48 @@ async function main(): Promise<void> {
   const withheld = describeHidden(hidden)
   console.log(`✅ Published ${publishIds.length} row(s)${withheld ? `, withheld ${withheld}` : ''}.`)
   console.log('   They appear on the live site at the next revalidate (≤1h) or after a redeploy.')
+}
+
+/**
+ * Before 2026-12-04 a price-only change re-queued a PUBLISHED row, taking a live
+ * show off the site until someone approved it again. The crawl now refreshes
+ * prices in place; this puts back the rows the old behaviour pulled. Only rows
+ * that were published before (last_verified set) and whose ONLY change is the
+ * price — the dates are the ones the owner already approved. Still guarded.
+ */
+async function restorePriceOnly(
+  client: NonNullable<ReturnType<typeof getWriter>>,
+  rows: PendingRow[]
+): Promise<void> {
+  const candidates = rows.filter((r) => r.change_kind === 'price-changed')
+  if (!candidates.length) {
+    console.log('Nothing to restore.')
+    return
+  }
+  const { data, error } = await client
+    .from('performances')
+    .select('id, last_verified')
+    .in('id', candidates.map((r) => r.id))
+  if (error) {
+    console.error('✗ query failed:', error.message)
+    process.exit(1)
+  }
+  const wasLive = new Set(((data ?? []) as { id: string; last_verified: string | null }[]).filter((r) => r.last_verified).map((r) => r.id))
+  const { publishIds } = partitionForPublish(candidates.filter((r) => wasLive.has(r.id)))
+  if (!publishIds.length) {
+    console.log('Nothing to restore.')
+    return
+  }
+  const { error: e } = await client
+    .from('performances')
+    .update({ review_status: 'published', change_kind: null })
+    .in('id', publishIds)
+    .eq('review_status', 'pending')
+  if (e) {
+    console.error('✗ restore failed:', e.message)
+    process.exit(1)
+  }
+  console.log(`♻️  Restored ${publishIds.length} previously-live row(s) whose only change was the price.`)
 }
 
 /** Year a legacy id ends with (`p-…-2027`, `p-…-2027-2`), or null. */

@@ -51,6 +51,29 @@ export function classify(
   return 'unchanged'
 }
 
+/** ISO day + n days. */
+function addDays(iso: string, n: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * True when the only difference is the start date moving forward on a run that
+ * has already opened: same last night, stored opening in the past, and the new
+ * "start" no later than a week from today (the first night still listed).
+ */
+export function isRunningDrift(
+  incoming: Pick<IngestPerformance, 'start_date' | 'end_date'>,
+  existing: Pick<ExistingRow, 'start_date' | 'end_date'>,
+  today: string
+): boolean {
+  return (
+    existing.start_date < today &&
+    incoming.start_date > existing.start_date &&
+    incoming.start_date <= addDays(today, 7) &&
+    incoming.end_date === existing.end_date
+  )
+}
+
 /**
  * Diff a run's incoming rows for a single source against the DB snapshot.
  *
@@ -109,7 +132,12 @@ export function diffRun(
     m.ex = existing.get(orphanId)
   }
 
-  const rows = matched.map(({ row, ex }) => {
+  const rows = matched.map(({ row: incomingRow, ex }) => {
+    // A run already in progress: houses drop past nights from their listing, so
+    // the extracted start creeps forward to "today" every crawl. That is not a
+    // date change — keep the stored opening night. (2026-12-04 crawl: every
+    // Nutcracker in progress came back "date-changed" and left the live site.)
+    const row = ex && isRunningDrift(incomingRow, ex, today) ? { ...incomingRow, start_date: ex.start_date } : incomingRow
     const change_kind = classify(row, ex)
     counts[change_kind] += 1
     return { ...row, change_kind, review_status: 'pending' as const }

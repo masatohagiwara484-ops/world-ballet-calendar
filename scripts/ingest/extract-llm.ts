@@ -59,6 +59,8 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 const LLM_EFFORT: (typeof EFFORTS)[number] = (EFFORTS as readonly string[]).includes(process.env.INGEST_EFFORT ?? '')
   ? (process.env.INGEST_EFFORT as (typeof EFFORTS)[number])
   : 'medium'
+/** Chunks read in parallel per page (INGEST_CONCURRENCY, default 4). */
+const LLM_CONCURRENCY = Math.max(1, Math.min(8, parseInt(process.env.INGEST_CONCURRENCY ?? '4', 10) || 4))
 /** Haiku 4.5 is the only supported model that still takes temperature and no effort. */
 const isLegacyModel = (model: string) => /^claude-haiku-4/.test(model)
 
@@ -517,17 +519,26 @@ export async function extractFromText(
     markPartial(ctx, 'chunk cap')
   }
 
-  const all: RawPerformance[] = []
   const stats: ChunkStats = { ungrounded: 0, splits: 0, refusals: 0 }
-  for (const c of chunks) {
-    try {
-      all.push(...(await extractChunk(anthropic, c, companySlug, baseUrl, ctx, stats)))
-    } catch (err) {
-      // One bad chunk must not lose the others — log and keep going.
-      console.warn(`  ! chunk extraction failed: ${err instanceof Error ? err.message : String(err)}`)
-      markPartial(ctx, 'chunk failed')
+  // Chunks are independent, so read several at once (the 2026-12-04 crawl took
+  // ~4h reading them one by one). Results are kept in page order so the
+  // de-duplication below stays deterministic run to run.
+  const perChunk: RawPerformance[][] = chunks.map(() => [])
+  let next = 0
+  const worker = async () => {
+    while (next < chunks.length) {
+      const i = next++
+      try {
+        perChunk[i] = await extractChunk(anthropic, chunks[i], companySlug, baseUrl, ctx, stats)
+      } catch (err) {
+        // One bad chunk must not lose the others — log and keep going.
+        console.warn(`  ! chunk extraction failed: ${err instanceof Error ? err.message : String(err)}`)
+        markPartial(ctx, 'chunk failed')
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(LLM_CONCURRENCY, chunks.length) }, worker))
+  const all = perChunk.flat()
 
   if (stats.ungrounded || stats.splits || stats.refusals) {
     console.log(
