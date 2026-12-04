@@ -167,6 +167,38 @@ export interface FeedEntry {
 /** Calendar block for a timed night. The house publishes curtain-up, not the end. */
 export const FEED_EVENT_HOURS = 3
 
+/**
+ * A venue-local date + time in an IANA zone → the UTC instant, as an iCal
+ * UTC stamp ("20261212T140000Z"). Written in UTC so every client — including
+ * ones that ignore a TZID without a VTIMEZONE — shows the right curtain.
+ */
+export function zonedUtcStamp(date: string, time: string, tz: string): string {
+  const [y, mo, d] = date.split('-').map(Number)
+  const [h, mi] = time.split(':').map(Number)
+  const wall = Date.UTC(y, mo - 1, d, h, mi)
+  // Offset of the zone at a given instant, in ms (wall clock − UTC).
+  const offsetAt = (ms: number) => {
+    const p = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).formatToParts(new Date(ms))
+    const g = (t: string) => Number(p.find((x) => x.type === t)?.value)
+    return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - ms
+  }
+  // Two passes settle the offset across a DST change.
+  let utc = wall - offsetAt(wall)
+  utc = wall - offsetAt(utc)
+  return new Date(utc).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
+}
+
+/** A URI property value: no TEXT escaping (that would break `;`/`,` in a query), only line breaks removed. */
+const uri = (u: string) => u.replace(/[\r\n]+/g, '')
+
 /** A complete VCALENDAR: an all-day VEVENT per entry, or a timed one when the curtain time is known. */
 export function icsFeed(name: string, entries: FeedEntry[]): string {
   const lines = [
@@ -179,18 +211,20 @@ export function icsFeed(name: string, entries: FeedEntry[]): string {
     'X-PUBLISHED-TTL:PT12H',
     'REFRESH-INTERVAL;VALUE=DURATION:PT12H',
   ]
+  // DTSTAMP = when this feed was generated, so an updated entry (same UID) reads as newer.
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
   for (const e of entries) {
     lines.push(
       'BEGIN:VEVENT',
       `UID:${escapeICS(e.uid)}@premiere`,
-      `DTSTAMP:${compact(e.date)}T000000Z`,
+      `DTSTAMP:${stamp}`,
       ...(e.time && e.tz
-        ? [`DTSTART;TZID=${e.tz}:${compact(e.date)}T${e.time.replace(':', '').slice(0, 4)}00`, `DURATION:PT${FEED_EVENT_HOURS}H`]
+        ? [`DTSTART:${zonedUtcStamp(e.date, e.time, e.tz)}`, `DURATION:PT${FEED_EVENT_HOURS}H`]
         : [`DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(nextDay(e.date))}`]),
       `SUMMARY:${escapeICS(e.summary)}`,
       ...(e.location ? [`LOCATION:${escapeICS(e.location)}`] : []),
       ...(e.description || e.url ? [`DESCRIPTION:${escapeICS([e.description, e.url].filter(Boolean).join('\n\n'))}`] : []),
-      ...(e.url ? [`URL:${escapeICS(e.url)}`] : []),
+      ...(e.url ? [`URL:${uri(e.url)}`] : []),
       e.time && e.tz ? 'TRANSP:OPAQUE' : 'TRANSP:TRANSPARENT',
       'END:VEVENT'
     )

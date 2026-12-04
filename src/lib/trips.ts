@@ -11,7 +11,7 @@
 import { cache } from 'react'
 import { getCities, getCityBySlug, type City } from './cities'
 import { getPerformances } from './data'
-import { nextOnStage, playsIn } from './nights'
+import { nextOnStage, playsIn, runSpan } from './nights'
 import { searchAsync } from './search'
 import { addDaysISO, todayISO } from './dates'
 import type { TripContext } from './affiliate'
@@ -92,7 +92,8 @@ export const getCityTrip = cache(async function getCityTrip(
     // Start the stay on the run's next night (or tonight if a fallback run is already playing).
     const startDate = nextOnStage(first, today) ?? today
     const cap = addDaysISO(startDate, MAX_NIGHTS)
-    const naturalEnd = first.end_date > startDate ? first.end_date : addDaysISO(startDate, 1)
+    const lastDay = runSpan(first)?.end ?? first.end_date
+    const naturalEnd = lastDay > startDate ? lastDay : addDaysISO(startDate, 1)
     const endDate = naturalEnd > cap ? cap : naturalEnd
     run = { startDate, endDate }
 

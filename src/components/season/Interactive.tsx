@@ -25,7 +25,7 @@ import { experiencesUrl, flightsUrl, hotelsUrl } from '@/lib/affiliate'
 import { KIND_LABEL } from '@/components/shared/design'
 import { formatRange } from '@/components/shared/format'
 import { daysBetween, heatmap, runsInWeek, timeline, type Run } from '@/lib/season'
-import { hasConfirmedNights, isPastNight, nightsIn, nightTime, NIGHTS_TBC } from '@/lib/nights'
+import { hasConfirmedNights, isPastNight, nightsIn, nightTime, runSpan, NIGHTS_TBC } from '@/lib/nights'
 import { timezoneOf } from '@/lib/geo'
 import {
   Disclosure,
@@ -184,8 +184,10 @@ export function TimelineView({
                     const on = selId === b.run.id
                     const top = 7 + b.lane * LANE
                     const href = viewHref(params, { run: b.run.id })
-                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(b.run.start_date, b.run.end_date)}, ${
-                      b.ticks ? `${b.ticks.length} ${b.ticks.length === 1 ? 'performance' : 'performances'} shown` : NIGHTS_TBC.toLowerCase()
+                    const span = runSpan(b.run) ?? { start: b.run.start_date, end: b.run.end_date }
+                    const shown = nightsIn(b.run, from, to)
+                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(span.start, span.end)}, ${
+                      shown ? `${shown.length} ${shown.length === 1 ? 'performance' : 'performances'} shown` : NIGHTS_TBC.toLowerCase()
                     }`
                     const pick = (e: React.MouseEvent) => {
                       e.preventDefault()

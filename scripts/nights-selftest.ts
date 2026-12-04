@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { byMonth, hasNightIn, isPastNight, nextOnStage, nightRows, nightState, playsIn, runSpan, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
 import { heatmap, ledger, planTrips, runsInWeek, timeline, type Run } from '../src/lib/season'
-import { icsFeed } from '../src/lib/calendar'
+import { icsFeed, zonedUtcStamp } from '../src/lib/calendar'
 import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
 import { toCast, toNightStatus, toTime } from './scrapers/normalize'
 import type { PerformanceNight } from '../src/lib/types'
@@ -293,6 +293,10 @@ t('sync: lists, timeline, ledger and heatmap all count the same real nights', ()
   assert.equal(bar.find((b) => b.run.id === 'tbc')!.ticks, null)
 
   const opens = ledger([conf, tbc], '2026-12-01', '2026-12-31').flatMap((w) => w.days.flatMap((d) => d.entries.map((e) => [d.date, e.type, e.run.id, e.night?.start_time ?? null])))
+  // A matinée and an evening on the run's only date: one "one night" entry, not opens + last night the same day.
+  const twice = mk('twice', LON, '2026-12-05', '2026-12-05', [night('2026-12-05', '14:00'), night('2026-12-05', '19:30')])
+  const one = ledger([twice], '2026-12-01', '2026-12-31').flatMap((w) => w.days.flatMap((d) => d.entries.map((e) => e.type)))
+  assert.deepEqual(one, ['one-night'])
   assert.deepEqual(opens.filter((e) => e[2] === 'conf'), [
     ['2026-12-03', 'opens', 'conf', '19:30'],
     ['2026-12-19', 'closes', 'conf', '19:30'],
@@ -323,8 +327,12 @@ t('sync: ICS entries are timed in the house clock when the curtain is known', ()
     { uid: 'a', date: '2026-12-12', summary: 'Timed', time: '14:00', tz: 'Europe/London' },
     { uid: 'b', date: '2026-12-13', summary: 'All day' },
   ])
-  assert.match(ics, /DTSTART;TZID=Europe\/London:20261212T140000/)
+  assert.match(ics, /DTSTART:20261212T140000Z/, 'London in winter = UTC')
   assert.match(ics, /DTSTART;VALUE=DATE:20261213/)
+  assert.equal(zonedUtcStamp('2026-07-01', '19:30', 'Europe/London'), '20260701T183000Z', 'BST')
+  assert.equal(zonedUtcStamp('2026-12-12', '18:30', 'Asia/Tokyo'), '20261212T093000Z')
+  assert.equal(zonedUtcStamp('2026-03-29', '19:30', 'Europe/Paris'), '20260329T173000Z', 'the day clocks go forward')
+  assert.ok(!/URL:.*\\;/.test(icsFeed('x', [{ uid: 'u', date: '2026-12-12', summary: 's', url: 'https://h.example/t?a=1;b=2,3' }])), 'URL not TEXT-escaped')
 })
 
 console.log(`\n✓ nights self-test passed (${passed} checks)`)

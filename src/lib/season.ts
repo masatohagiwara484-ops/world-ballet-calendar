@@ -191,7 +191,7 @@ export function ledger(runs: Run[], from: string, to: string, show: 'all' | 'ope
     const last = nights ? nights[nights.length - 1] : undefined
     const start = first?.date ?? run.start_date
     const end = last?.date ?? run.end_date
-    if (nights ? nights.length === 1 : start === end) {
+    if (start === end) {
       if (start >= from && start <= to && show !== 'closes') add(start, { type: 'one-night', run, night: first })
       continue
     }
@@ -408,7 +408,7 @@ export function planTrips(runs: Run[], q: TripQuery, limit = 30): TripPlan[] {
       const counts = seq.map((c, i) => count.get(c)![cut[i]][cut[i + 1] - 1])
       if (counts.some((n) => n === 0)) continue
       const productions = counts.reduce((t, n) => t + n, 0)
-      // Confirmed nights break ties: a sure evening beats a run that may be dark.
+      // Next after the production count: confirmed nights (a sure evening beats a run that may be dark), then travel.
       const confirmed = seq.reduce((t, c, i) => t + sure.get(c)![cut[i]][cut[i + 1] - 1], 0)
       const lens = seq.map((_, i) => cut[i + 1] - cut[i])
       const spread = Math.max(...lens) - Math.min(...lens)

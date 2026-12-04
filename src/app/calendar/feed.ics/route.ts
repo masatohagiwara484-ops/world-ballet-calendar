@@ -78,7 +78,7 @@ export async function GET(req: Request) {
     const last = nights?.[nights.length - 1]
     const start = first?.date ?? r.start_date
     const end = last?.date ?? r.end_date
-    if (nights ? nights.length === 1 : start === end) {
+    if (start === end) {
       entries.push({ uid: `${r.id}-night`, date: start, summary: `One night: ${r.title} — ${who}`, location, url, description, ...timed(first) })
       continue
     }
