@@ -154,8 +154,9 @@ export default async function WorkPage({ params }: Props) {
 
           <div className="mt-10 flex items-center gap-6">
             <span className="text-ivory/70 text-sm">
-              {total}{' '}
-              {total === 1 ? 'production worldwide' : 'productions worldwide'}
+              {total === 0
+                ? 'Not on stage anywhere we follow right now'
+                : `${total} ${total === 1 ? 'production' : 'productions'} worldwide`}
             </span>
           </div>
         </div>

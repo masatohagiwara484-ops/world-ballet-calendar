@@ -18,8 +18,7 @@
 import { ImageResponse } from 'next/og'
 import { SITE_HOST } from '@/lib/site'
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 export const OG_SIZE = { width: 1200, height: 630 }
 export const OG_CONTENT_TYPE = 'image/png'
@@ -33,7 +32,10 @@ const GOLD_SOFT = '#C9A84C'
 const CREAM = '#F5F0E6'
 const CREAM_DIM = 'rgba(245,240,230,0.62)'
 
-const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fonts')
+// Resolved from the project root at RUNTIME. (import.meta.url is baked in at
+// build time as /vercel/path0/…, which does not exist in the function — every
+// OG card 500'd.) outputFileTracingIncludes ships the files to <cwd>/src/lib/fonts.
+const FONT_DIR = join(process.cwd(), 'src', 'lib', 'fonts')
 
 type FontDef = { name: string; data: Buffer; weight: 400 | 700; style: 'normal' }
 let fontsPromise: Promise<FontDef[]> | null = null
@@ -47,10 +49,16 @@ function loadFonts(): Promise<FontDef[]> {
     fontsPromise = Promise.all([
       readFile(join(FONT_DIR, 'Playfair-400.ttf')),
       readFile(join(FONT_DIR, 'Playfair-700.ttf')),
-    ]).then(([r, b]) => [
-      { name: SERIF_FAMILY, data: r, weight: 400, style: 'normal' },
-      { name: SERIF_FAMILY, data: b, weight: 700, style: 'normal' },
     ])
+      .then(([r, b]): FontDef[] => [
+        { name: SERIF_FAMILY, data: r, weight: 400, style: 'normal' },
+        { name: SERIF_FAMILY, data: b, weight: 700, style: 'normal' },
+      ])
+      // A missing font degrades the card to next/og's default face — never a 500.
+      .catch((err) => {
+        console.error('[og] serif fonts unavailable, using the default face', err)
+        return []
+      })
   }
   return fontsPromise
 }
