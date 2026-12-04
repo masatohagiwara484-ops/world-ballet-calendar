@@ -52,6 +52,14 @@ const NON_VIEWABLE_TITLE =
 const NON_SHOW_EVENT =
   /public training|open(es)? (studio|training)|offenes training|pre[- ]?performance talks?|\btalks\b|^\s*(werk)?einf[üu]hrung(svortrag)?\b|adventskalender|advent calendar|family morning|familienvormittag|chamber music|kammermusik|^\s*(forum|tanztanz|ballettwerkstatt|matinee)\s*$/i
 
+// Fifth pass 2026-12-04 from the review of the 242-row queue: lunchtime
+// recitals, "Nightcap" / "Dance Along" events, a bare "Sensory-Friendly
+// Performance" with no work named, touring dates in OTHER cities (a traveller
+// would go to the wrong place), studio-company college tours, and family
+// add-ons. Real touring productions at a house's own venue are not affected.
+const NOT_AT_HOME_OR_NOT_A_SHOW =
+  /live at lunch|nightcap|dance[- ]?alongs?|^\s*sensory-friendly performance\s*$|international tour\b|\bon tour\b|tanz(tanz)+|\bstudio company at\b|^\s*abt ?kids\s*$|^\s*abt for all\s*$/i
+
 /** Ballet / shared RBO events that must not appear under the Royal Opera. */
 export const ROYAL_OPERA_BALLET_TITLE =
   /next generation festival|live at lunch|marianela|carlos acosta/i
@@ -61,7 +69,8 @@ export function isNonPerformance(title: string): boolean {
   return (
     NON_PERFORMANCE_TITLE.test(title) ||
     NON_VIEWABLE_TITLE.test(title) ||
-    NON_SHOW_EVENT.test(title)
+    NON_SHOW_EVENT.test(title) ||
+    NOT_AT_HOME_OR_NOT_A_SHOW.test(title)
   )
 }
 
@@ -73,6 +82,74 @@ export function isNonPerformance(title: string): boolean {
  */
 const GUEST_COMPANY_TITLE: Record<string, RegExp> = {
   'royal-ballet': /ballet black|london city ballet|guest company|visiting company/i,
+  'royal-danish-ballet': /g[öo]teborgsoperans|danskompani/i,
+  // Opera Australia also sells musicals and orchestral concerts — not opera.
+  'opera-australia': /my fair lady|les mis[ée]rables|\bsymphony no|great opera hits/i,
+}
+
+/**
+ * Houses that list their touring dates next to their home season. A row whose
+ * venue is known and is NOT one of these is a tour stop in another city — real,
+ * but filed under the wrong city for a traveller. Unknown venue → kept.
+ */
+const HOME_VENUE: Record<string, RegExp> = {
+  'american-ballet-theatre': /koch theater|metropolitan opera house/i,
+}
+
+/** True when the row's venue is known and is not the company's home venue. */
+export function isAwayVenue(companySlug: string, venue: string | null | undefined): boolean {
+  const home = HOME_VENUE[companySlug]
+  return Boolean(home && venue && venue.trim() && !home.test(venue))
+}
+
+/** Title folded for duplicate detection: no article, year, case or punctuation. */
+function dupKey(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^\s*(the|a|an|la|le|les|il|lo|der|die|das|el)\s+/, '')
+    .replace(/\b(19|20)\d{2}\b/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
+interface DupRow {
+  id: string
+  title: string
+  start_date: string
+  end_date: string | null
+}
+
+/**
+ * Ids of rows that duplicate another row of the same company: same work (title
+ * equal, or one title a prefix of the other once folded) and a date range lying
+ * inside the other's. E.g. "Nutcracker 24–25 Jan" inside "The Nutcracker 16–25
+ * Jan", or "2027 Opening Night Gala Performance" vs "2027 Opening Night Gala".
+ * Of two identical ranges, the longer title goes. Only rows in `candidates`
+ * are ever returned; `others` are compared against but never dropped.
+ */
+export function findDuplicates<T extends DupRow>(candidates: T[], others: DupRow[] = []): string[] {
+  const all = [...candidates, ...others.filter((o) => !candidates.some((c) => c.id === o.id))]
+  const out = new Set<string>()
+  for (const a of candidates) {
+    const ka = dupKey(a.title)
+    if (ka.length < 5) continue
+    const aEnd = a.end_date ?? a.start_date
+    for (const b of all) {
+      if (b.id === a.id || out.has(b.id)) continue
+      const kb = dupKey(b.title)
+      if (kb.length < 5) continue
+      if (!(ka === kb || ka.startsWith(kb) || kb.startsWith(ka))) continue
+      const bEnd = b.end_date ?? b.start_date
+      const inside = a.start_date >= b.start_date && aEnd <= bEnd
+      if (!inside) continue
+      const same = a.start_date === b.start_date && aEnd === bEnd
+      if (same && (a.title.length < b.title.length || (a.title.length === b.title.length && a.id < b.id))) continue
+      out.add(a.id)
+      break
+    }
+  }
+  return [...out]
 }
 
 /** True when a row should be dropped from the given company (editorial rules). */

@@ -33,6 +33,7 @@ import { extractFeed, type FeedKind } from './extract-feed'
 import { extractWpCalendar } from './extract-wp-calendar'
 import { extractJsonApi, type JsonApiConfig } from './extract-json-api'
 import { isExcludedForCompany, ROYAL_OPERA_BALLET_TITLE } from './filters'
+import { findDuplicates, isAwayVenue } from '../../src/lib/ingest-filters'
 import { extractWithLlm, foldText, isGrounded, LLM_CONFIDENCE, type LlmOutcome } from './extract-llm'
 import { renderPage, renderPages } from './fetch-browser'
 import {
@@ -925,7 +926,16 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // Collapse per-date events into one row per production, and drop junk. This
   // is what makes the upsert safe (no duplicate ids in a batch) and the calendar
   // correct (one entry per production run, not one per night).
-  const { kept, dropped, collapsed } = collapseProductions(valid, src.excludeTitle, src.companySlug)
+  const collapsedOut = collapseProductions(valid, src.excludeTitle, src.companySlug)
+  const { dropped, collapsed } = collapsedOut
+  // Tour stops in other cities and duplicate runs of the same work are dropped
+  // before anything is written (src/lib/ingest-filters — tidy uses the same rules).
+  const away = collapsedOut.kept.filter((v) => isAwayVenue(src.companySlug, v.venue))
+  const dupIds = new Set(findDuplicates(collapsedOut.kept.filter((v) => !away.includes(v))))
+  const kept = collapsedOut.kept.filter((v) => !away.includes(v) && !dupIds.has(v.id))
+  if (away.length || dupIds.size) {
+    console.log(`  · dropped ${away.length} tour stop(s) away from home, ${dupIds.size} duplicate run(s)`)
+  }
   console.log(
     `  parsed ${raws.length} → ${valid.length} valid, ${rejected.length} rejected` +
       ` → ${kept.length} productions (collapsed ${collapsed} dates, dropped ${dropped} junk) (confidence ${confidence})`

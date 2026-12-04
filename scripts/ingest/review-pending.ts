@@ -17,6 +17,8 @@
  *   npm run review:pending -- --stale --reject     # clear rows no recent crawl confirmed
  *   npm run review:pending -- --tidy               # reject only the obvious junk (see below)
  *   npm run review:pending -- --fresh --except a,b --publish   # all houses but these
+ *   npm run review:pending -- --ids id1,id2 --reject   # act on specific rows only
+ *   npm run review:pending -- --publish --skip-cancelled   # publish, leave cancellations pending
  *   npm run review:pending -- --restore            # put back live rows a price change pulled off
  *
  * --fresh / --stale split the queue by `last_seen_at` (every row a crawl finds
@@ -38,7 +40,7 @@
 import { config } from 'dotenv'
 import { getWriter } from './state'
 import { partitionForPublish, describeHidden } from '../../src/lib/review-guard'
-import { isExcludedForCompany } from '../../src/lib/ingest-filters'
+import { findDuplicates, isAwayVenue, isExcludedForCompany } from '../../src/lib/ingest-filters'
 
 config({ path: '.env.local' })
 
@@ -67,12 +69,14 @@ function parseArgs(argv: string[]) {
     fresh: argv.includes('--fresh'),
     stale: argv.includes('--stale'),
     tidy: argv.includes('--tidy'),
+    ids: argv.includes('--ids') ? (argv[argv.indexOf('--ids') + 1] ?? '').split(',').filter(Boolean) : [],
+    skipCancelled: argv.includes('--skip-cancelled'),
     restore: argv.includes('--restore'),
   }
 }
 
 async function main(): Promise<void> {
-  const { slug, except, publish, reject, fresh, stale, tidy, restore } = parseArgs(process.argv.slice(2))
+  const { slug, except, publish, reject, fresh, stale, tidy, restore, ids: onlyIds, skipCancelled } = parseArgs(process.argv.slice(2))
   if (fresh && stale) {
     console.error('✗ --fresh and --stale are opposites; pass one.')
     process.exit(1)
@@ -100,6 +104,10 @@ async function main(): Promise<void> {
   if (slug) query = query.eq('company_slug', slug)
   // Hold back houses whose rows still need checking, act on everything else.
   if (except.length) query = query.not('company_slug', 'in', `(${except.join(',')})`)
+  if (onlyIds.length) query = query.in('id', onlyIds)
+  // A "cancelled" row is only an absence from the listing; until the house
+  // confirms it, leave it pending rather than let publish hide a live show.
+  if (skipCancelled) query = query.or('change_kind.is.null,change_kind.neq.cancelled')
   if (fresh) query = query.gte('last_seen_at', recent)
   if (stale) query = query.or(`last_seen_at.is.null,last_seen_at.lt.${recent}`)
 
@@ -323,6 +331,25 @@ async function tidyQueue(client: NonNullable<ReturnType<typeof getWriter>>, rows
     const y = idYear(r.id)
     if (y != null && (y < 2025 || y > 2035)) add('legacy id (old year bug)', r)
     else if (isExcludedForCompany(r.company_slug, r.title)) add('visiting company / not a show', r)
+    else if (isAwayVenue(r.company_slug, r.venue)) add('tour stop in another city', r)
+    else continue
+    taken.add(r.id)
+  }
+
+  // Duplicate runs of the same work — compared with the published rows too, so
+  // a pending copy of a live run is caught.
+  const { data: live } = await client
+    .from('performances')
+    .select('id, company_slug, title, start_date, end_date')
+    .eq('review_status', 'published')
+  const bySlug = new Map<string, PendingRow[]>()
+  for (const r of rows) if (!taken.has(r.id)) bySlug.set(r.company_slug, [...(bySlug.get(r.company_slug) ?? []), r])
+  for (const [slugKey, list] of bySlug) {
+    const others = ((live ?? []) as PendingRow[]).filter((l) => l.company_slug === slugKey)
+    for (const id of findDuplicates(list, others)) {
+      const r = list.find((x) => x.id === id)
+      if (r) add('duplicate of another run of the same work', r)
+    }
   }
 
   const ids = [...reasons.values()].flat().map((r) => r.id)

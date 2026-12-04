@@ -2,7 +2,9 @@
  * One-shot cleanup of performances that were written before the editorial
  * filters existed. Rejects (hides) rows that are:
  *   • talks / insights / behind-the-scenes (NON_PERFORMANCE_TITLE), or
- *   • ballet / shared events sitting under the Royal Opera (ROYAL_OPERA_BALLET_TITLE).
+ *   • ballet / shared events sitting under the Royal Opera (ROYAL_OPERA_BALLET_TITLE), or
+ *   • runs that have ENDED (last night before today) — a finished show is not
+ *     something a traveller can book; it stays in the DB for provenance.
  *
  * Rejected rows (review_status='rejected') vanish from the live site but are kept
  * for provenance. Future crawls won't re-add them — run-ingest applies the same
@@ -22,6 +24,8 @@ interface Row {
   company_slug: string
   title: string
   review_status: string
+  start_date: string
+  end_date: string | null
 }
 
 async function main(): Promise<void> {
@@ -35,17 +39,19 @@ async function main(): Promise<void> {
   // Only consider rows that are (or could become) visible.
   const { data, error } = await client
     .from('performances')
-    .select('id, company_slug, title, review_status')
+    .select('id, company_slug, title, review_status, start_date, end_date')
     .in('review_status', ['published', 'pending'])
   if (error) {
     console.error('✗ query failed:', error.message)
     process.exit(1)
   }
   const rows = (data ?? []) as Row[]
-  const toReject = rows.filter((r) => isExcludedForCompany(r.company_slug, r.title))
+  const today = new Date().toISOString().slice(0, 10)
+  const ended = (r: Row) => (r.end_date ?? r.start_date) < today
+  const toReject = rows.filter((r) => isExcludedForCompany(r.company_slug, r.title) || ended(r))
 
   if (toReject.length === 0) {
-    console.log('Nothing to clean — no non-performance or misfiled rows are visible.')
+    console.log('Nothing to clean — no ended, non-performance or misfiled rows are visible.')
     return
   }
 
@@ -58,7 +64,10 @@ async function main(): Promise<void> {
   }
   for (const [company, list] of byCompany) {
     console.log(`▌ ${company} — ${list.length}`)
-    for (const r of list) console.log(`    [${r.review_status}] ${r.title.slice(0, 70)}`)
+    for (const r of list) {
+      const why = ended(r) ? `ended ${r.end_date ?? r.start_date}` : 'not a performance'
+      console.log(`    [${r.review_status}] ${r.title.slice(0, 60)}  — ${why}`)
+    }
     console.log('')
   }
 
