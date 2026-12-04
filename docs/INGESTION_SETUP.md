@@ -35,6 +35,10 @@ call (~$0.025). Realistic spend at 10–15 houses is **< $1–2/month**.
 | `TELEGRAM_BOT_TOKEN` | GitHub Secrets + Vercel | from @BotFather |
 | `TELEGRAM_CHAT_ID` | GitHub Secrets + Vercel | your numeric id (e.g. @userinfobot) |
 | `TELEGRAM_WEBHOOK_SECRET` | Vercel | random string; passed to setWebhook |
+| `INGEST_MODEL` | `.env.local` (optional) | extraction model, default `claude-opus-5-5`; compare first with `npm run ingest:compare` |
+| `INGEST_EFFORT` | `.env.local` (optional) | `low` / `medium` (default) / `high` |
+| `INGEST_TELEGRAM` | `.env.local` (optional) | `off` = no Telegram sends from a crawl |
+| `INGEST_DEBUG` | shell (optional) | `1` = save each source's model input to `scripts/ingest/.debug/` |
 
 ## 3. Seed + verify
 
@@ -202,6 +206,20 @@ confirm the digest, then leave it in `--all`.
   fix is shared cross-company work resolution — deferred, no data loss today.
 
 ## 6. Run it
+
+**Weekly on the Mac (the current workflow — Telegram not required):**
+
+```bash
+npm run review:pending -- --tidy                               # clear junk that can never publish
+INGEST_DEBUG=1 INGEST_TELEGRAM=off npm run ingest -- --all --live
+# → read the "house health" table: OK / THIN / FAIL / CACHED
+npm run ingest -- --retry --live --force                       # after fixing THIN/FAIL sources only
+npm run review:pending -- --fresh                              # review what this crawl confirmed
+npm run review:pending -- --fresh --publish                    # after the owner's yes
+```
+
+The health table is also written to `scripts/ingest/.reports/health-latest.json`;
+`--retry` reads it. Full protocol: `.claude/skills/season-refresh/SKILL.md`.
 
 - Manual: GitHub → Actions → **Ingest** → Run workflow (or `npm run ingest -- --all --live`).
 - Scheduled: every 2 days (`.github/workflows/ingest.yml`).
