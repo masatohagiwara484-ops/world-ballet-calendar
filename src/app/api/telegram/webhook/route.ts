@@ -398,6 +398,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     // is already live, and its page and the calendar must show the change now.
     await revalidateFor(client, batch.company_slug, [...new Set([...ids, ...publishIds, ...hideIds])])
     revalidatePath('/calendar')
+    // Subscribers' feeds carry the nights (and cancellations) too.
+    revalidatePath('/calendar/feed.ics')
     // Follower alerts — awaited (Vercel may freeze the function after the
     // response), but internally never-throwing, so approval can't break.
     await notifyFollowersOfBatch(client, batchId, batch.company_slug, publishIds)

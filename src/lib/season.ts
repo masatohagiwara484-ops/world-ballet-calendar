@@ -10,12 +10,17 @@
  *   • heatmap   — city × week counts ("where is the most on, and when")
  *   • trips     — neighbouring cities whose runs overlap in the same stay
  *
- * Nothing here invents a night: every date shown is a run boundary from the
- * house. Night-by-night splits in trips are labelled as suggestions in the UI.
+ * Nothing here invents a night. When a run's nights are published (approved),
+ * every view reads them — bars carry a tick per night, openings use the first
+ * and last real night, a heatmap week counts a run only if it plays that week,
+ * and trips count a run only on a night you stay. Runs without nights fall back
+ * to their span and are labelled "nights to be confirmed" by the views.
+ * Rules: src/lib/nights.ts (one source of truth).
  */
 import { addDaysISO } from './dates'
 import { citySlug, regionOf, type CityRegion } from './geo'
-import type { PerformanceWithCompany } from './types'
+import { hasNightIn, nightsOf, runSpan } from './nights'
+import type { PerformanceNight, PerformanceWithCompany } from './types'
 
 export type Run = PerformanceWithCompany
 export type KindFilter = 'all' | 'ballet' | 'opera'
@@ -57,7 +62,9 @@ export function prepareRuns(
 ): Run[] {
   const keep = new Map<string, Run>()
   for (const r of rows) {
-    if (!r.company || r.end_date < today) continue
+    if (!r.company) continue
+    const span = runSpan(r)
+    if (!span || span.end < today) continue
     if (opts.kind && opts.kind !== 'all' && r.kind !== opts.kind) continue
     if (opts.region && regionOf(r.company.country_code) !== opts.region) continue
     const key = `${r.title.trim().toLowerCase()}|${r.start_date}|${r.end_date}|${r.company.city}`
@@ -81,6 +88,8 @@ export interface TimelineBar {
   inside: boolean
   /** Beside-label goes to the left (bar near the end of the track). */
   labelLeft: boolean
+  /** One tick per published night inside the window, as % of the BAR's width. Null = nights not confirmed. */
+  ticks: number[] | null
 }
 
 export interface TimelineCity {
@@ -106,7 +115,8 @@ export function timeline(runs: Run[], from: string, to: string, trackPx = 1000):
   const pxPerDay = trackPx / total
   const byCity = new Map<string, Run[]>()
   for (const r of runs) {
-    if (r.end_date < from || r.start_date >= to) continue
+    const span = runSpan(r)
+    if (!span || span.end < from || span.start >= to) continue
     const k = r.company.city
     byCity.set(k, [...(byCity.get(k) ?? []), r])
   }
@@ -114,9 +124,18 @@ export function timeline(runs: Run[], from: string, to: string, trackPx = 1000):
   for (const [city, list] of byCity) {
     const laneEnds: number[] = []
     const bars = list.map((run) => {
-      const a = Math.max(0, daysBetween(from, run.start_date)) * pxPerDay
-      const b = Math.min(total, daysBetween(from, run.end_date) + 1) * pxPerDay
+      const span = runSpan(run)!
+      const a = Math.max(0, daysBetween(from, span.start)) * pxPerDay
+      const b = Math.min(total, daysBetween(from, span.end) + 1) * pxPerDay
       const w = Math.max(b - a, 8)
+      // A tick at the middle of each night's day, relative to the bar.
+      const nights = nightsOf(run)
+      const ticks = nights
+        ? nights
+            .filter((n) => n.date >= from && n.date < to)
+            .map((n) => (((daysBetween(from, n.date) + 0.5) * pxPerDay - a) / w) * 100)
+            .filter((x, i, all) => x >= 0 && x <= 100 && all.indexOf(x) === i)
+        : null
       const lp = labelPx(run.title)
       const inside = w >= lp
       const labelLeft = !inside && a + w + lp > trackPx
@@ -134,6 +153,7 @@ export function timeline(runs: Run[], from: string, to: string, trackPx = 1000):
         lane,
         inside,
         labelLeft,
+        ticks,
       }
     })
     const c = list[0].company
@@ -147,6 +167,8 @@ export function timeline(runs: Run[], from: string, to: string, trackPx = 1000):
 export interface LedgerEntry {
   type: 'opens' | 'closes' | 'one-night'
   run: Run
+  /** The published night this entry is (first / last / only) — its curtain time. Absent for runs without nights. */
+  night?: PerformanceNight
 }
 export interface LedgerDay {
   date: string
@@ -162,12 +184,19 @@ export function ledger(runs: Run[], from: string, to: string, show: 'all' | 'ope
   const days = new Map<string, LedgerEntry[]>()
   const add = (d: string, e: LedgerEntry) => days.set(d, [...(days.get(d) ?? []), e])
   for (const run of runs) {
-    if (run.start_date === run.end_date) {
-      if (run.start_date >= from && run.start_date <= to && show !== 'closes') add(run.start_date, { type: 'one-night', run })
+    // The real first and last night when published, else the run's boundaries.
+    const nights = nightsOf(run)
+    if (nights && nights.length === 0) continue // every night cancelled
+    const first = nights ? nights[0] : undefined
+    const last = nights ? nights[nights.length - 1] : undefined
+    const start = first?.date ?? run.start_date
+    const end = last?.date ?? run.end_date
+    if (start === end) {
+      if (start >= from && start <= to && show !== 'closes') add(start, { type: 'one-night', run, night: first })
       continue
     }
-    if (show !== 'closes' && run.start_date >= from && run.start_date <= to) add(run.start_date, { type: 'opens', run })
-    if (show !== 'opens' && run.end_date >= from && run.end_date <= to) add(run.end_date, { type: 'closes', run })
+    if (show !== 'closes' && start >= from && start <= to) add(start, { type: 'opens', run, night: first })
+    if (show !== 'opens' && end >= from && end <= to) add(end, { type: 'closes', run, night: last })
   }
   const order = { opens: 0, 'one-night': 1, closes: 2 }
   const weeks = new Map<string, LedgerDay[]>()
@@ -181,9 +210,10 @@ export function ledger(runs: Run[], from: string, to: string, show: 'all' | 'ope
 
 /** Long runs already playing that outlast the ledger window's first weeks. */
 export function longRuns(runs: Run[], today: string, minDaysLeft = 21, limit = 6): Run[] {
+  const span = (r: Run) => runSpan(r) ?? { start: r.start_date, end: '0000-01-01' }
   return runs
-    .filter((r) => r.start_date <= today && daysBetween(today, r.end_date) >= minDaysLeft)
-    .sort((a, b) => a.end_date.localeCompare(b.end_date))
+    .filter((r) => span(r).start <= today && daysBetween(today, span(r).end) >= minDaysLeft)
+    .sort((a, b) => span(a).end.localeCompare(span(b).end))
     .slice(0, limit)
 }
 
@@ -196,6 +226,15 @@ export interface HeatRow {
   counts: number[]
 }
 
+/**
+ * Is the run on stage in the week starting `week`? A run with published
+ * nights only if one falls that week; a fallback run by its span, so the map
+ * never empties while night coverage grows.
+ */
+export function playsInWeek(r: Run, week: string): boolean {
+  return hasNightIn(r, week, addDaysISO(week, 7)).hit
+}
+
 /** Runs on stage per city for `n` weeks starting Monday `firstWeek`. */
 export function heatmap(runs: Run[], firstWeek: string, n = 13): { weeks: string[]; rows: HeatRow[] } {
   const weeks = Array.from({ length: n }, (_, i) => addDaysISO(firstWeek, i * 7))
@@ -203,10 +242,7 @@ export function heatmap(runs: Run[], firstWeek: string, n = 13): { weeks: string
   for (const r of runs) byCity.set(r.company.city, [...(byCity.get(r.company.city) ?? []), r])
   const rows: HeatRow[] = []
   for (const [city, list] of byCity) {
-    const counts = weeks.map((w) => {
-      const end = addDaysISO(w, 6)
-      return list.filter((r) => r.start_date <= end && r.end_date >= w).length
-    })
+    const counts = weeks.map((w) => list.filter((r) => playsInWeek(r, w)).length)
     if (counts.some(Boolean)) rows.push({ city, slug: citySlug(city), country: list[0].company.country, counts })
   }
   const total = (r: HeatRow) => r.counts.reduce((s, x) => s + x, 0)
@@ -215,8 +251,7 @@ export function heatmap(runs: Run[], firstWeek: string, n = 13): { weeks: string
 
 /** Runs on stage in a city during the week starting `week`. */
 export function runsInWeek(runs: Run[], city: string, week: string): Run[] {
-  const end = addDaysISO(week, 6)
-  return runs.filter((r) => r.company.city === city && r.start_date <= end && r.end_date >= week)
+  return runs.filter((r) => r.company.city === city && playsInWeek(r, week))
 }
 
 /* ---------------- 4 · trip combos ---------------- */
@@ -240,7 +275,7 @@ export interface TripLeg {
   countryCode: string
   lat: number
   lng: number
-  /** Runs in this city whose span overlaps the nights spent here. */
+  /** Runs you can see here: a published night during your stay, or (unconfirmed) a span that overlaps it. */
   runs: Run[]
   /** Nights here: check-in .. check-out (exclusive). */
   checkIn: string
@@ -253,6 +288,8 @@ export interface TripPlan {
   hops: number[]
   /** Distinct productions you can be in town for. */
   productions: number
+  /** Of those, how many have a confirmed night during your stay. */
+  confirmed: number
 }
 
 export type TripReach = 'near' | 'far'
@@ -281,8 +318,11 @@ interface CityRuns {
   countryCode: string
   lat: number
   lng: number
-  /** [first night index, last night index] of each run inside the window. */
-  spans: { run: Run; s: number; e: number }[]
+  /**
+   * Each run inside the window: the stay-night indexes it is on stage
+   * (`at`, published nights) or its [s, e] span (fallback, unconfirmed).
+   */
+  spans: { run: Run; s: number; e: number; at: number[] | null }[]
 }
 
 /**
@@ -301,7 +341,13 @@ export function planTrips(runs: Run[], q: TripQuery, limit = 30): TripPlan[] {
 
   const byCity = new Map<string, CityRuns>()
   for (const r of runs) {
-    if (r.start_date > lastNight || r.end_date < q.from) continue
+    const span = runSpan(r)
+    if (!span || span.start > lastNight || span.end < q.from) continue
+    const nights = nightsOf(r)
+    const at = nights
+      ? [...new Set(nights.filter((n) => n.date >= q.from && n.date <= lastNight).map((n) => daysBetween(q.from, n.date)))]
+      : null
+    if (at && at.length === 0) continue // its real nights all fall outside your stay
     const c = r.company
     if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) continue
     let cr = byCity.get(c.city)
@@ -309,20 +355,30 @@ export function planTrips(runs: Run[], q: TripQuery, limit = 30): TripPlan[] {
       cr = { city: c.city, slug: citySlug(c.city), country: c.country, countryCode: c.country_code, lat: c.lat, lng: c.lng, spans: [] }
       byCity.set(c.city, cr)
     }
-    cr.spans.push({ run: r, s: Math.max(0, daysBetween(q.from, r.start_date)), e: Math.min(N - 1, daysBetween(q.from, r.end_date)) })
+    cr.spans.push({ run: r, s: Math.max(0, daysBetween(q.from, r.start_date)), e: Math.min(N - 1, daysBetween(q.from, r.end_date)), at })
   }
   const cities = [...byCity.values()]
   const km = (a: CityRuns, b: CityRuns) => haversineKm(a, b)
-  const caught = (c: CityRuns, a: number, b: number) => c.spans.filter((x) => x.s <= b && x.e >= a)
-  // count[city][a][b] = productions catchable staying nights a..b — O(1) in the search.
+  // A confirmed run counts only if it plays on a night you stay; a fallback run by span.
+  const caught = (c: CityRuns, a: number, b: number) =>
+    c.spans.filter((x) => (x.at ? x.at.some((i) => i >= a && i <= b) : x.s <= b && x.e >= a))
+  // count/sure[city][a][b] = productions (all / confirmed) catchable staying nights a..b — O(1) in the search.
   const count = new Map<CityRuns, number[][]>()
+  const sure = new Map<CityRuns, number[][]>()
   for (const c of cities) {
     const t: number[][] = []
+    const u: number[][] = []
     for (let a = 0; a < N; a++) {
       t[a] = []
-      for (let b = a; b < N; b++) t[a][b] = caught(c, a, b).length
+      u[a] = []
+      for (let b = a; b < N; b++) {
+        const hit = caught(c, a, b)
+        t[a][b] = hit.length
+        u[a][b] = hit.filter((x) => x.at).length
+      }
     }
     count.set(c, t)
+    sure.set(c, u)
   }
 
   // City sequences within reach.
@@ -338,7 +394,7 @@ export function planTrips(runs: Run[], q: TripQuery, limit = 30): TripPlan[] {
         }
     }
 
-  const best = new Map<string, TripPlan & { score: [number, number, number] }>()
+  const best = new Map<string, TripPlan & { score: [number, number, number, number] }>()
   for (const seq of seqs) {
     if (q.include && !seq.some((c) => c.slug === q.include)) continue
     const key = seq.map((c) => c.slug).sort().join('|')
@@ -352,20 +408,20 @@ export function planTrips(runs: Run[], q: TripQuery, limit = 30): TripPlan[] {
       const counts = seq.map((c, i) => count.get(c)![cut[i]][cut[i + 1] - 1])
       if (counts.some((n) => n === 0)) continue
       const productions = counts.reduce((t, n) => t + n, 0)
+      // Next after the production count: confirmed nights (a sure evening beats a run that may be dark), then travel.
+      const confirmed = seq.reduce((t, c, i) => t + sure.get(c)![cut[i]][cut[i + 1] - 1], 0)
       const lens = seq.map((_, i) => cut[i + 1] - cut[i])
       const spread = Math.max(...lens) - Math.min(...lens)
-      const score: [number, number, number] = [productions, -travel, -spread]
+      const score: [number, number, number, number] = [productions, confirmed, -travel, -spread]
       const prev = best.get(key)
-      const better =
-        !prev ||
-        score[0] > prev.score[0] ||
-        (score[0] === prev.score[0] && (score[1] > prev.score[1] || (score[1] === prev.score[1] && score[2] > prev.score[2])))
+      const better = !prev || compareScore(score, prev.score) < 0
       if (!better) continue
       const legsRuns = seq.map((c, i) => caught(c, cut[i], cut[i + 1] - 1))
       best.set(key, {
         score,
         hops,
         productions,
+        confirmed,
         legs: seq.map((c, i) => ({
           city: c.city,
           slug: c.slug,
@@ -381,7 +437,13 @@ export function planTrips(runs: Run[], q: TripQuery, limit = 30): TripPlan[] {
     }
   }
   return [...best.values()]
-    .sort((p, r) => r.score[0] - p.score[0] || r.score[1] - p.score[1] || r.score[2] - p.score[2])
+    .sort((p, r) => compareScore(p.score, r.score))
     .slice(0, limit)
-    .map(({ legs, hops, productions }) => ({ legs, hops, productions }))
+    .map(({ legs, hops, productions, confirmed }) => ({ legs, hops, productions, confirmed }))
+}
+
+/** Negative when `a` ranks before `b` (higher is better, field by field). */
+function compareScore(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return b[i] - a[i]
+  return 0
 }

@@ -11,6 +11,7 @@
 import { cache } from 'react'
 import { getCities, getCityBySlug, type City } from './cities'
 import { getPerformances } from './data'
+import { nextOnStage, playsIn, runSpan } from './nights'
 import { searchAsync } from './search'
 import { addDaysISO, todayISO } from './dates'
 import type { TripContext } from './affiliate'
@@ -79,17 +80,20 @@ export const getCityTrip = cache(async function getCityTrip(
     start_date: today,
     page_size: 200,
   })
-  const upcoming = [...items].sort((a, b) => a.start_date.localeCompare(b.start_date))
+  // Ordered by the next day each is actually on stage.
+  const next = (p: (typeof items)[number]) => nextOnStage(p, today) ?? p.start_date
+  const upcoming = [...items].sort((a, b) => next(a).localeCompare(next(b)) || a.start_date.localeCompare(b.start_date))
 
   let run: TripRun | null = null
   const nights: TripNight[] = []
 
   if (upcoming.length > 0) {
     const first = upcoming[0]
-    // Start the stay on the run's first night (or tonight if already running).
-    const startDate = first.start_date > today ? first.start_date : today
+    // Start the stay on the run's next night (or tonight if a fallback run is already playing).
+    const startDate = nextOnStage(first, today) ?? today
     const cap = addDaysISO(startDate, MAX_NIGHTS)
-    const naturalEnd = first.end_date > startDate ? first.end_date : addDaysISO(startDate, 1)
+    const lastDay = runSpan(first)?.end ?? first.end_date
+    const naturalEnd = lastDay > startDate ? lastDay : addDaysISO(startDate, 1)
     const endDate = naturalEnd > cap ? cap : naturalEnd
     run = { startDate, endDate }
 
@@ -97,7 +101,7 @@ export const getCityTrip = cache(async function getCityTrip(
     for (let d = startDate; d < endDate; d = addDaysISO(d, 1)) {
       nights.push({
         date: d,
-        performances: upcoming.filter((p) => p.start_date <= d && p.end_date >= d),
+        performances: upcoming.filter((p) => playsIn(p, d, d)),
       })
     }
   }
@@ -120,13 +124,11 @@ export async function getTripCityCards(): Promise<TripCityCard[]> {
 
   const cards = cities.map((city) => {
     const slugs = new Set(city.companies.map((c) => c.slug))
-    const upcoming = performances.filter(
-      (p) => slugs.has(p.company_slug) && p.end_date >= today
-    )
-    // Clamp ongoing runs to today so a long-running production reads as
-    // bookable now, not as a months-old "next run" (mirrors getCityTrip).
+    const upcoming = performances.filter((p) => slugs.has(p.company_slug) && nextOnStage(p, today) !== null)
+    // The next day something is actually on (a real night when published;
+    // an ongoing fallback run reads as today, mirroring getCityTrip).
     const nextDate = upcoming.reduce<string | null>((min, p) => {
-      const start = p.start_date > today ? p.start_date : today
+      const start = nextOnStage(p, today)!
       return min === null || start < min ? start : min
     }, null)
     return { city, upcomingCount: upcoming.length, nextDate }

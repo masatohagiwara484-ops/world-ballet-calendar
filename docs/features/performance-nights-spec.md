@@ -1,6 +1,6 @@
 # Performance nights — spec & implementation plan / 公演回データ 仕様と実装計画
 
-Status: **Phase 0 shipped** (2026-12-03) — schema, types, data layer, `src/lib/nights.ts`, honesty labels. **Phase 1 built** (2026-12-04) — ingestion keeps nights, stages them for review, publishes only on approval (§5). **Phase 2 built** (2026-12-04) — the performance page lists every night (`src/components/performance/NightsList.tsx` over `nightRows()`), with the ended / cancelled banner. Phases 3–4 next. Owner requirement (Q1): before
+Status: **Phase 0 shipped** (2026-12-03) — schema, types, data layer, `src/lib/nights.ts`, honesty labels. **Phase 1 built** (2026-12-04) — ingestion keeps nights, stages them for review, publishes only on approval (§5). **Phase 2 built** (2026-12-04) — the performance page lists every night (`src/components/performance/NightsList.tsx` over `nightRows()`), with the ended / cancelled banner. **Phase 3 built** (2026-12-04) — every view reads the same nights: `playsIn` / `runSpan` / `nextOnStage` in `nights.ts` drive the data-layer and search date windows, city stays, timeline ticks, openings (first/last real night with time), the heatmap, trips (a confirmed run counts only on a night you stay; after the production count, confirmed nights rank before travel distance) and the ICS feed (timed in the house's zone; `?nights=1` = one event per night). Phase 4 next. Owner requirement (Q1): before
 launch, the site must stop implying that every night inside a run is a
 performance. Show every night — date, time and, where the house publishes it, the
 main cast — and keep the timeline, heatmap, openings, trips and the ICS feed in
@@ -199,7 +199,7 @@ Every view calls these instead of reading `start_date/end_date` directly:
 | 0 ✅ | Migration 010, types, `nights.ts`, data layer + empty static fallback, honesty labels on fallback runs | **Now** (no data needed) | Build green; every view shows "nights to be confirmed" for runs without nights; nothing else changes. |
 | 1 ✅ | Ingestion: keep nights, schemas, diff, guard rules, digest, self-test, `audit:nights` | Now (cloud) — live crawl on the owner's Mac | Self-test covers the 4 cases; a real crawl of one house writes pending nights; guard withholds the bad fixtures. |
 | 2 ✅ | Performance page: counts, nights list, cast, struck past nights, ended banner | After phase 0 (built against a fixture) | Fixture with past/today/future/cancelled/sold-out nights renders correctly at 390px and desktop; past nights not focusable. |
-| 3 | Sync: timeline ticks, heatmap counts, openings times, trips by night, ICS times, home/this week | After phase 0 | Same fixture produces matching counts in every view (one check script compares them). |
+| 3 ✅ | Sync: timeline ticks, heatmap counts, openings times, trips by night, ICS times, home/this week | After phase 0 | Same fixture produces matching counts in every view (one check script compares them). |
 | 4 | Ended + retention redirect + sitemap | After phase 2 | A run ended 10 days ago shows the banner; 61 days ago redirects. |
 
 **Launch gate.** Before the public launch, `audit:nights` must show nights for
