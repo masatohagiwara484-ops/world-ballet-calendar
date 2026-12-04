@@ -55,6 +55,8 @@ export interface DigestLine {
   price?: string | null
   /** Per-row extraction confidence (LLM rows carry their own). */
   confidence?: number | null
+  /** Free text shown instead of the dates (night changes: "3 nights added · cast for 2"). */
+  note?: string
 }
 
 export interface DigestInput {
@@ -71,6 +73,7 @@ const ICON: Record<string, string> = {
   'date-changed': '📅',
   'price-changed': '💷',
   cancelled: '❌',
+  nights: '🌙',
   unchanged: '·',
 }
 const SECTION: Record<string, string> = {
@@ -78,10 +81,11 @@ const SECTION: Record<string, string> = {
   'date-changed': '📅 DATE CHANGED',
   'price-changed': '💷 PRICE CHANGED',
   cancelled: '❌ CANCELLED',
+  nights: '🌙 NIGHTS & CAST',
   unchanged: '· UNCHANGED',
 }
 const KIND_GLYPH: Record<string, string> = { ballet: '🩰', opera: '🎭' }
-const ORDER = ['new', 'date-changed', 'price-changed', 'cancelled', 'unchanged']
+const ORDER = ['new', 'date-changed', 'price-changed', 'cancelled', 'nights', 'unchanged']
 
 /** "2026-09-12" → "12 Sep 2026"; passthrough if not an ISO date. */
 function niceDate(d?: string): string {
@@ -122,9 +126,11 @@ export function formatDigest(input: DigestInput): string {
         .map((l) => {
           const disc = l.kind ? `${KIND_GLYPH[l.kind] ?? ''} ` : ''
           // Build `when` already-escaped: escape only the text, never the _italic_ markers.
-          const when = l.was
-            ? `${esc(niceDate(l.start_date))}  _(was ${esc(niceDate(l.was))})_`
-            : esc(niceSpan(l.start_date, l.end_date))
+          const when = l.note
+            ? esc(l.note)
+            : l.was
+              ? `${esc(niceDate(l.start_date))}  _(was ${esc(niceDate(l.was))})_`
+              : esc(niceSpan(l.start_date, l.end_date))
           const price = l.price ? ` · ${esc(l.price)}` : ''
           const flag = l.confidence != null && l.confidence < 0.9 ? ' ⚠️' : ''
           return `  • ${disc}*${esc(l.title)}*${flag}\n     ${when}${price}`

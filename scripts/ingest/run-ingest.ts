@@ -49,9 +49,12 @@ import {
   publishIds,
   rejectIds,
   recordBatch,
+  syncNights,
 } from './state'
 import { partitionForPublish, describeHidden } from '../../src/lib/review-guard'
+import { describeNightCounts, describeNightPublish, publishNightsFor } from '../../src/lib/night-review'
 import type { ExistingRow, IngestPerformance } from './types'
+import type { PerformanceNight } from '../../src/lib/types'
 
 config({ path: '.env.local' })
 
@@ -583,7 +586,9 @@ const daysBetween = (a: string, b: string): number => (new Date(b).getTime() - n
  * Split blocks after the first get their id suffixed (`-2`, `-3`, …) so both
  * remain stable, distinct rows across re-runs. Junk titles are filtered here.
  */
-function collapseProductions<T extends { id: string; title: string; start_date: string; end_date: string }>(
+function collapseProductions<
+  T extends { id: string; title: string; start_date: string; end_date: string; nights?: PerformanceNight[] },
+>(
   rows: T[],
   excludeTitle?: RegExp
 ): { kept: T[]; dropped: number; collapsed: number } {
@@ -610,19 +615,23 @@ function collapseProductions<T extends { id: string; title: string; start_date: 
     let blockNum = 1
     for (const r of group) {
       if (!block) {
-        block = { ...r }
+        block = { ...r, nights: r.nights ? [...r.nights] : undefined }
         continue
       }
       if (daysBetween(block.end_date, r.start_date) > MAX_RUN_GAP_DAYS) {
-        merged.push(block)
+        merged.push(finishNights(block))
         blockNum += 1
-        block = { ...r, id: `${r.id}-${blockNum}` }
+        block = { ...r, id: `${r.id}-${blockNum}`, nights: r.nights ? [...r.nights] : undefined }
         continue
       }
       if (r.start_date < block.start_date) block.start_date = r.start_date
       if (r.end_date > block.end_date) block.end_date = r.end_date
+      // NIGHTS: a run keeps its nights only if EVERY row in it was a single
+      // night. One range row ("12 Sep – 4 Oct") means the page did not list the
+      // nights of this run, and a partial list must never pass for the whole.
+      block.nights = block.nights && r.nights ? [...block.nights, ...r.nights] : undefined
     }
-    if (block) merged.push(block)
+    if (block) merged.push(finishNights(block))
   }
 
   // Drop productions that already ENDED — a discovery/travel calendar shows only
@@ -633,6 +642,29 @@ function collapseProductions<T extends { id: string; title: string; start_date: 
   dropped += merged.length - kept.length
 
   return { kept, dropped, collapsed: rows.length - dropped - kept.length }
+}
+
+/**
+ * Point a block's nights at the block's own id (split blocks are suffixed
+ * `-2`, `-3`…), drop exact repeats (a listing item straddling a chunk split),
+ * and sort by date, then curtain.
+ */
+function finishNights<T extends { id: string; nights?: PerformanceNight[] }>(block: T): T {
+  if (!block.nights) return block
+  const seen = new Map<string, PerformanceNight>()
+  for (const n of block.nights) {
+    const key = `${n.date}|${n.start_time ?? ''}`
+    const prev = seen.get(key)
+    // Two rows for the same night: keep the richer one (cast, time, link).
+    if (!prev || (n.cast?.length ?? 0) > (prev.cast?.length ?? 0)) seen.set(key, n)
+  }
+  // An untimed row for a date that also has a timed row is the same night.
+  const timedDates = new Set([...seen.values()].filter((n) => n.start_time).map((n) => n.date))
+  const nights = [...seen.values()]
+    .filter((n) => n.start_time || !timedDates.has(n.date))
+    .map((n) => ({ ...n, performance_id: block.id }))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.start_time ?? '').localeCompare(b.start_time ?? ''))
+  return { ...block, nights }
 }
 
 /** Per-source outcome — collected into the end-of-run summary. */
@@ -805,6 +837,23 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   const writtenIds = await writePending(writer, changed)
   await upsertCredits(writer, resolved.credits)
 
+  // NIGHTS — staged for review alongside the runs (never published here). The
+  // differ may have re-pointed a re-titled run at its existing id, so nights
+  // follow the run by title + dates, not by the crawl's own id.
+  const nightsByRun = new Map(kept.filter((k) => k.nights?.length).map((k) => [`${k.title}|${k.start_date}|${k.end_date}`, k.nights!]))
+  const nightRuns = rows
+    .map((r) => ({ id: r.id, nights: nightsByRun.get(`${r.title}|${r.start_date}|${r.end_date}`) }))
+    .filter((r) => r.nights)
+    .map((r) => ({ id: r.id, nights: r.nights!.map((n) => ({ ...n, performance_id: r.id })) }))
+  const nightChanges = await syncNights(writer, nightRuns, src.url)
+  if (nightRuns.length || nightChanges.size) {
+    console.log(
+      `  nights: ${nightRuns.length}/${rows.length} runs list their nights` +
+        (nightChanges.size ? ` · ${nightChanges.size} with changes to review` : ' · no night changes')
+    )
+    for (const [id, c] of nightChanges) console.log(`    🌙 ${id}  ${describeNightCounts(c)}`)
+  }
+
   // Cancellation debounce (migration 006): every row seen this run has its miss
   // streak reset; a row absent this run is only cancelled once it has been
   // missing MISS_THRESHOLD runs in a row — so a single flaky render can't
@@ -834,7 +883,10 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
     confidence >= 0.9 &&
     cancelledNow.length === 0 &&
     changed.length > 0 &&
-    changed.every((r) => r.change_kind === 'new')
+    changed.every((r) => r.change_kind === 'new') &&
+    // A change to nights of a run already live (cast, time, a dropped night)
+    // always goes to the owner — auto-approve only ever ADDS.
+    [...nightChanges.keys()].every((id) => changed.some((r) => r.id === id))
 
   if (autoEligible) {
     // Earned trust buys a source the right to skip the OWNER, never the guard.
@@ -853,6 +905,9 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
     )
     await publishIds(writer, safeIds)
     if (hideIds.length) await rejectIds(writer, hideIds)
+    // Nights ride with their runs, through the same night guard.
+    const nightResult = await publishNightsFor(writer, safeIds)
+    if (nightResult.published || nightResult.hidden.length) console.log(`  ✓ nights: ${describeNightPublish(nightResult)}`)
     const withheld = describeHidden(hidden)
     console.log(
       `  ✓ auto-approved ${safeIds.length} new rows (trusted source)` +
@@ -872,7 +927,10 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // One Telegram digest per company per run — only when something changed. Only
   // rows that ACTUALLY cancelled (past the miss debounce) go in the digest;
   // still-held misses are silent until they cross the threshold.
-  const allIds = [...changed.map((r) => r.id), ...cancelledNow.map((c) => c.id)]
+  // Runs whose only change is in their nights are part of the batch too, so
+  // approving it reaches them.
+  const nightOnly = [...nightChanges.keys()].filter((id) => !changed.some((r) => r.id === id) && !cancelledNow.some((c) => c.id === id))
+  const allIds = [...changed.map((r) => r.id), ...cancelledNow.map((c) => c.id), ...nightOnly]
   if (allIds.length > 0) {
     const batchId = `${runId}:${src.companySlug}`
     const lines: DigestLine[] = [
@@ -887,6 +945,17 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
         confidence: r.confidence,
       })),
       ...cancelledNow.map((c) => ({ change_kind: 'cancelled', title: c.id, start_date: c.start_date, end_date: c.end_date })),
+      ...[...nightChanges].map(([id, c]) => {
+        const r = rows.find((x) => x.id === id)
+        return {
+          change_kind: 'nights',
+          title: r?.title ?? id,
+          start_date: r?.start_date ?? '',
+          end_date: r?.end_date ?? '',
+          kind: r?.kind,
+          note: describeNightCounts(c),
+        }
+      }),
     ]
     let messageId: string | null = null
     if (chatId) {
@@ -908,7 +977,7 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
       counts,
     })
   }
-  const pendingN = changed.length + cancelledNow.length
+  const pendingN = changed.length + cancelledNow.length + nightOnly.length
   return {
     ok: true,
     line: pendingN > 0 ? `📝 ${src.companySlug}: ${pendingN} pending review` : `· ${src.companySlug}: no changes`,
@@ -987,7 +1056,45 @@ function selftest(): void {
       ? '  ✓ title-drift rescue keeps a re-titled production as ONE row'
       : '  ✗ title-drift rescue FAILED'
   )
-  if (!ok || !guardOk || !driftOk) process.exit(1)
+  // NIGHTS: per-night rows collapse into ONE run that keeps every night; a run
+  // with any range row keeps none (a partial list must never pass for the whole);
+  // a gap split gives each block its own nights under its own id.
+  const night = (date: string, time: string | null, cast: string[] = []) => {
+    const r = normalizeMany(
+      [{ company_slug: 'royal-ballet', title: 'The Nutcracker', kind: 'ballet', start_date: date, start_time: time ?? undefined, cast: cast.map((name) => ({ name })) }],
+      companyIdMap()
+    ).valid[0]
+    return r
+  }
+  const nightRows = [
+    night('2099-12-12', '19:30'),
+    night('2099-12-12', '14:00'),
+    night('2099-12-12', null), // same date already timed → folded away
+    night('2099-12-14', '7.30pm', ['A. Dancer']),
+    night('2099-12-14', '7.30pm'), // duplicate across chunks → richer one kept
+    night('2099-12-31', '19:30'), // 17-day gap → second run
+  ]
+  const nk = collapseProductions(nightRows).kept
+  const first = nk.find((k) => !k.id.endsWith('-2'))
+  const second = nk.find((k) => k.id.endsWith('-2'))
+  const rangeMix = collapseProductions([
+    night('2099-12-12', '19:30'),
+    { ...night('2099-12-13', null), end_date: '2099-12-20', nights: undefined },
+  ]).kept[0]
+  const nightsOk =
+    nk.length === 2 &&
+    first?.nights?.map((n) => `${n.date} ${n.start_time}`).join(',') === '2099-12-12 14:00,2099-12-12 19:30,2099-12-14 19:30' &&
+    first.nights?.[2].cast?.[0]?.name === 'A. Dancer' &&
+    first.nights.every((n) => n.performance_id === first.id) &&
+    second?.nights?.length === 1 &&
+    second.nights[0].performance_id === second.id &&
+    rangeMix.nights === undefined
+  console.log(
+    nightsOk
+      ? '  ✓ per-night rows keep their nights through the run merge (times, cast, gap split)'
+      : '  ✗ night collapse FAILED'
+  )
+  if (!ok || !guardOk || !driftOk || !nightsOk) process.exit(1)
 }
 
 const badge = (k?: string) =>

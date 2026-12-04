@@ -74,6 +74,7 @@ export function extractWpCalendar(
       kind: 'ballet',
       start_date,
       end_date: start_date,
+      start_time: raw.start.includes('T') ? raw.start : undefined,
       venue: popupField(popup, VENUE_RE),
       ticket_url: popupField(popup, TICKET_RE) ?? popupField(popup, MORE_INFO_RE),
     })

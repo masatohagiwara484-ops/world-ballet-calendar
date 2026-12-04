@@ -58,6 +58,7 @@ npm run ingest:local -- --source <slug>  # extract from browser-saved HTML (no 4
 npm run ingest:selftest               # diff-engine self-check
 npm run telegram:selftest             # approval auth + publish guard, offline
 npm run nights:selftest               # performance-night rules every view uses
+npm run audit:nights                  # per-house coverage of nights / times / cast
 npm run review:pending [-- --publish] # terminal review queue
 npm run review:telegram               # same queue, pushed to Telegram (= /pending)
 ```

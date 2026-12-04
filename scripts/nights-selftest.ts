@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict'
 import { hasNightIn, isPastNight, nightState, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
+import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
+import { toCast, toNightStatus, toTime } from './scrapers/normalize'
 import type { PerformanceNight } from '../src/lib/types'
 
 const night = (date: string, start_time: string | null, status: PerformanceNight['status'] = 'scheduled'): PerformanceNight => ({
@@ -113,6 +115,130 @@ t('a run whose every night is cancelled reads "Cancelled", not "0 performances"'
   const s = nightState(off, LONDON, new Date('2026-12-01T12:00:00Z'))
   assert.equal(s.cancelled, true)
   assert.equal(nightsLabel(off, LONDON, new Date('2026-12-01T12:00:00Z')), 'Cancelled')
+})
+
+
+/* ---------------- ingestion & review (Phase 1) ---------------- */
+
+t('curtain times parse from every published form; UTC "Z" times are refused', () => {
+  assert.equal(toTime('19:30'), '19:30')
+  assert.equal(toTime('7.30pm'), '19:30')
+  assert.equal(toTime('7:30 PM'), '19:30')
+  assert.equal(toTime('19h30'), '19:30')
+  assert.equal(toTime('19 Uhr'), '19:00')
+  assert.equal(toTime('2pm'), '14:00')
+  assert.equal(toTime('2026-12-12T19:30:00+01:00'), '19:30')
+  assert.equal(toTime('2026-12-12T18:30:00Z'), null)
+  assert.equal(toTime('2026'), null)
+  assert.equal(toTime('25:00'), null)
+})
+
+t('night status and cast are normalised conservatively', () => {
+  assert.equal(toNightStatus('SOLD OUT'), 'sold_out')
+  assert.equal(toNightStatus('Ausverkauft'), 'sold_out')
+  assert.equal(toNightStatus('Cancelled'), 'cancelled')
+  assert.equal(toNightStatus('Book now'), 'scheduled')
+  assert.deepEqual(toCast([{ role: ' Giselle ', name: ' Natalia  Osipova ' }, { name: '' }]), [{ role: 'Giselle', name: 'Natalia Osipova' }])
+})
+
+const stored = (over: Partial<StoredNight>): StoredNight => {
+  const base = { performance_id: 'p-x', date: '2026-12-12', start_time: '19:30', status: 'scheduled' as const, venue: null, ticket_url: null, cast_members: [], cast_announced_on: null, note: null, source_url: null }
+  const row = { ...base, ...over }
+  return { id: over.id ?? `n-${row.date}-${row.start_time}`, content_hash: nightHash(row), review_status: 'published', change_kind: null, pending_change: null, ...row } as StoredNight
+}
+const incoming = (date: string, start_time: string | null, extra: Partial<PerformanceNight> = {}): PerformanceNight => ({ performance_id: 'p-x', date, start_time, status: 'scheduled', ...extra })
+const opts = { today: '2026-12-10', sourceUrl: 'https://house.example/nutcracker' }
+
+t('crawl plan: new nights pending, live nights changed only via pending_change', () => {
+  const live = [stored({ date: '2026-12-12' }), stored({ date: '2026-12-14' })]
+  const plan = planNightSync('p-x', [
+    incoming('2026-12-12', '19:30'), // unchanged
+    incoming('2026-12-14', '19:30', { cast: [{ role: 'Clara', name: 'A. Dancer' }] }), // cast announced
+    incoming('2026-12-16', '14:00'), // new matinée
+  ], live, opts)
+  assert.equal(plan.inserts.length, 1)
+  assert.equal(plan.inserts[0].review_status, 'pending')
+  assert.equal(plan.updates.length, 1)
+  const u = plan.updates[0]
+  assert.equal(u.patch.change_kind, 'changed')
+  assert.ok(u.patch.pending_change, 'live row is staged, not overwritten')
+  assert.equal((u.patch as { review_status?: string }).review_status, undefined)
+  assert.equal(plan.counts.added, 1)
+  assert.equal(plan.counts.cast, 1)
+})
+
+t('a time added to an untimed night is the same night, not a removal + addition', () => {
+  const plan = planNightSync('p-x', [incoming('2026-12-12', '19:30')], [stored({ start_time: null })], opts)
+  assert.equal(plan.inserts.length, 0)
+  assert.equal(plan.counts.removed, 0)
+  assert.equal(plan.updates[0].patch.change_kind, 'changed')
+})
+
+t('a live night gone from the page is staged as removed; past nights are history', () => {
+  const live = [stored({ date: '2026-12-08' }), stored({ date: '2026-12-12' }), stored({ date: '2026-12-14' }), stored({ date: '2026-12-16' })]
+  const plan = planNightSync('p-x', [incoming('2026-12-12', '19:30'), incoming('2026-12-16', '19:30')], live, opts)
+  assert.equal(plan.counts.removed, 1)
+  const r = plan.updates.find((u) => u.patch.change_kind === 'removed')!
+  assert.deepEqual(r.patch.pending_change, { status: 'cancelled' })
+  assert.ok(!plan.updates.some((u) => u.id.includes('2026-12-08')), '8 Dec is past — untouched')
+})
+
+t('most future nights vanishing at once is held as a broken crawl, not staged', () => {
+  const live = ['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15'].map((d) => stored({ date: d }))
+  const plan = planNightSync('p-x', [incoming('2026-12-12', '19:30')], live, opts)
+  assert.equal(plan.counts.removed, 0)
+  assert.equal(plan.counts.removalsHeld, 3)
+})
+
+t('a pending night no longer listed is deleted; a rejected night re-proposed only if different', () => {
+  const plan = planNightSync('p-x', [incoming('2026-12-14', '19:30')], [
+    stored({ date: '2026-12-12', review_status: 'pending' }),
+    stored({ date: '2026-12-14', review_status: 'rejected' }),
+  ], opts)
+  assert.equal(plan.deletes.length, 1)
+  assert.equal(plan.updates.length, 0, 'same as the rejected version: not proposed again')
+})
+
+t('a curtain moved on a live night (19:30 → 19:00) is a change, not a cancellation + new night', () => {
+  const live = [stored({ date: '2026-12-12' }), stored({ date: '2026-12-14' })]
+  const plan = planNightSync('p-x', [incoming('2026-12-12', '19:00'), incoming('2026-12-14', '19:30')], live, opts)
+  assert.equal(plan.inserts.length, 0)
+  assert.equal(plan.counts.removed, 0)
+  assert.equal(plan.counts.changed, 1)
+  assert.equal((plan.updates[0].patch.pending_change as { start_time: string }).start_time, '19:00')
+})
+
+t('a staged change or removal the owner rejected is not asked again', () => {
+  const cast = { cast: [{ role: 'Clara', name: 'A. Dancer' }] }
+  const proposal = toFields(incoming('2026-12-12', '19:30', cast), opts.sourceUrl)
+  const live = [
+    stored({ date: '2026-12-12', rejected_hash: proposal.content_hash }),
+    stored({ date: '2026-12-13' }),
+    stored({ date: '2026-12-14' }),
+  ]
+  live[2].rejected_hash = removedMarker(live[2].content_hash)
+  const plan = planNightSync('p-x', [incoming('2026-12-12', '19:30', cast), incoming('2026-12-13', '19:30')], live, opts)
+  assert.equal(plan.updates.length, 0, 'rejected cast change and rejected removal both stay quiet')
+  assert.equal(plan.counts.removed, 0)
+})
+
+t('night guard: outside the run, odd curtain, crowded date are withheld', () => {
+  const run = { start_date: '2026-12-10', end_date: '2026-12-20' }
+  assert.equal(guardNight(run, { date: '2026-12-12', start_time: '19:30' }, 1), null)
+  assert.equal(guardNight(run, { date: '2026-12-21', start_time: '19:30' }, 1), null, 'one day of slack')
+  assert.equal(guardNight(run, { date: '2026-12-25', start_time: '19:30' }, 1), 'outside-run')
+  assert.equal(guardNight(run, { date: '2026-12-12', start_time: '03:00' }, 1), 'implausible-time')
+  assert.equal(guardNight(run, { date: '2026-12-12', start_time: '19:30' }, 3), 'crowded-date')
+  assert.equal(guardNight(run, { date: '0026-12-12', start_time: '19:30' }, 1), 'implausible-date')
+})
+
+t('hash ignores nothing a traveller cares about', () => {
+  const a = toFields(incoming('2026-12-12', '19:30'), null)
+  const b = toFields(incoming('2026-12-12', '19:30', { cast: [{ name: 'X' }] }), null)
+  const c = toFields(incoming('2026-12-12', '20:00'), null)
+  assert.notEqual(a.content_hash, b.content_hash)
+  assert.notEqual(a.content_hash, c.content_hash)
+  assert.equal(a.content_hash, toFields(incoming('2026-12-12', '19:30:00'), null).content_hash)
 })
 
 console.log(`\n✓ nights self-test passed (${passed} checks)`)

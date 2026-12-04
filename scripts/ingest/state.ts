@@ -10,6 +10,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { ExistingRow, IngestPerformance } from './types'
 import type { ResolvedEntities } from './resolver'
+import type { PerformanceNight } from '../../src/lib/types'
+import { planNightSync, STORED_NIGHT_COLUMNS, type NightCounts, type StoredNight } from '../../src/lib/night-review'
 
 /** Service-role writer, or null when unconfigured (→ offline dry-run). */
 export function getWriter(): SupabaseClient | null {
@@ -342,4 +344,67 @@ export async function markCancelledPending(
     .in('id', ids)
     .eq('review_status', 'published')
   if (error) console.warn(`  ! markCancelledPending failed: ${errMsg(error)}`)
+}
+
+/**
+ * Stage this crawl's nights for review (spec: performance-nights-spec.md).
+ * Only runs whose page listed their nights are touched; new nights are written
+ * `pending`, changes to published nights wait in `pending_change`, nights gone
+ * from the page are staged as removals. Nothing here publishes.
+ *
+ * Returns the runs with something to review and what changed, for the digest.
+ * Non-fatal: if the table is missing (migration 010/012 not applied) the crawl
+ * carries on with runs only.
+ */
+export async function syncNights(
+  client: SupabaseClient,
+  runs: { id: string; nights?: PerformanceNight[] }[],
+  sourceUrl: string | null,
+  today: string = new Date().toISOString().slice(0, 10)
+): Promise<Map<string, NightCounts>> {
+  const changed = new Map<string, NightCounts>()
+  const withNights = runs.filter((r) => r.nights && r.nights.length > 0)
+  if (!withNights.length) return changed
+
+  const stored = new Map<string, StoredNight[]>()
+  for (let i = 0; i < withNights.length; i += 100) {
+    const ids = withNights.slice(i, i + 100).map((r) => r.id)
+    const { data, error } = await client.from('performance_nights').select(STORED_NIGHT_COLUMNS).in('performance_id', ids)
+    if (error) {
+      console.warn(`  ! nights not staged (${errMsg(error)}) — apply migrations 010 + 012`)
+      return changed
+    }
+    for (const n of (data ?? []) as unknown as StoredNight[]) {
+      const list = stored.get(n.performance_id) ?? []
+      list.push({ ...n, start_time: n.start_time ? n.start_time.slice(0, 5) : null })
+      stored.set(n.performance_id, list)
+    }
+  }
+
+  for (const run of withNights) {
+    const plan = planNightSync(run.id, run.nights!, stored.get(run.id) ?? [], { today, sourceUrl })
+    try {
+      if (plan.inserts.length) {
+        const { error } = await client.from('performance_nights').insert(plan.inserts)
+        if (error) throw error
+      }
+      for (const u of plan.updates) {
+        const { error } = await client.from('performance_nights').update(u.patch).eq('id', u.id)
+        if (error) throw error
+      }
+      if (plan.deletes.length) {
+        const { error } = await client.from('performance_nights').delete().in('id', plan.deletes).eq('review_status', 'pending')
+        if (error) throw error
+      }
+    } catch (err) {
+      console.warn(`  ! nights for ${run.id} not staged: ${errMsg(err)}`)
+      continue
+    }
+    const c = plan.counts
+    // Held removals stage nothing, so there is nothing to approve: warn, don't
+    // queue a digest line whose approval would do nothing (or block auto-approve).
+    if (c.removalsHeld) console.warn(`  ! ${run.id}: ${c.removalsHeld} published nights missing from the page — held, nothing staged (check the crawl)`)
+    if (c.added || c.changed || c.removed || c.cast) changed.set(run.id, c)
+  }
+  return changed
 }
