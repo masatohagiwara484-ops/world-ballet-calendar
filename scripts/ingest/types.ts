@@ -45,6 +45,8 @@ export interface IngestPerformance extends Performance {
 /** The minimal snapshot of an existing DB row the differ compares against. */
 export interface ExistingRow {
   id: string
+  /** Stored title — fed back to the LLM so a re-crawl reuses the same wording. */
+  title?: string
   content_hash: string | null
   start_date: string
   end_date: string
@@ -52,4 +54,8 @@ export interface ExistingRow {
   /** Consecutive runs this row was absent from its source's crawl (migration 006).
    *  Undefined when the column is absent (pre-migration) → treated as 0. */
   miss_count?: number
+  /** The row's review gate. Only a PUBLISHED row can be cancelled — a pending or
+   *  rejected row that leaves the listing was never on the site. Undefined in
+   *  old snapshots → treated as published (the historical behaviour). */
+  review_status?: ReviewStatus
 }

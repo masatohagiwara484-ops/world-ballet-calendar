@@ -37,19 +37,32 @@ attached, say so and stop; never substitute mocked or remembered data.
 git pull --ff-only
 npm ci            # only if node_modules is missing or the lockfile changed
 npm run audit:published -- --suspicious   # what is already live and doubtful
+npm run review:pending -- --tidy          # auto-reject junk that could never publish
 npm run review:pending                    # what is already waiting
 ```
-Note the counts — the report at the end is a before/after.
+Note the counts — the report at the end is a before/after. `--tidy` only
+rejects rows the publish guard would withhold anyway (ended runs, implausible
+dates, talks/classes/tours, visiting companies, legacy `…-0026` ids, cancel
+markers of ended runs); everything else stays for the owner.
 
 ### 2. Crawl everything
 ```bash
-npm run ingest -- --all --live
+INGEST_DEBUG=1 INGEST_TELEGRAM=off npm run ingest -- --all --live
 # first run after the per-night ingestion shipped (Phase 1): add --force once,
 # so unchanged pages are re-read and their nights get staged
 ```
-Each source is isolated; one failure never stops the run. From the output, sort
-every house into: **ok** (rows found) · **empty** (0 rows) · **blocked**
-(403/401/challenge) · **error**.
+Each source is isolated; one failure never stops the run. The run ends with a
+**house health** table (also saved to `scripts/ingest/.reports/health-latest.json`):
+**OK** (≥4 upcoming productions over ≥3 months) · **THIN** (something, but
+less — usually partial pagination) · **FAIL** (nothing usable) · **CACHED**
+(page unchanged, no spend). Only THIN and FAIL go to step 3 — never spend
+time or tokens on an OK house.
+
+Extraction uses `INGEST_MODEL` (default `claude-opus-5-5`, effort `INGEST_EFFORT`
+= medium). Every LLM row must be grounded in the page text (rows whose title and
+evidence aren't on the page are dropped and logged), and the model is told the
+company name and its existing titles, so guests are excluded and titles stay
+stable. `INGEST_TELEGRAM=off` keeps the run quiet when Telegram isn't in use.
 
 After the crawl, `npm run audit:nights` shows per house how many upcoming runs
 now carry nights / times / cast — include it in the before/after report.
@@ -65,9 +78,27 @@ find out why:
   and run `npm run ingest:local -- --source <slug>`.
 - **No combined listing exists** (per-production pages): add the production URLs
   as `extraUrls` on the source.
+- **One month per page** (THIN with only the current month — Munich, Vienna in
+  the 2026-12-03 crawl): find the house's real month URL in Chrome and set
+  `monthUrl` with `{YYYY}`/`{MM}` placeholders (and `months`, default 10).
+- **The model missed rows that are on the page** (THIN, but the debug dump in
+  `scripts/ingest/.debug/<source>-llm-input.txt` contains them): compare models
+  on the saved text with `npm run ingest:compare -- --only <source>` before
+  touching the prompt.
 - **Active challenge / login wall:** leave it. Report it as blocked.
 
+Then re-crawl only what you touched:
+```bash
+npm run ingest -- --retry --live --force   # just last run's THIN/FAIL houses
+```
 Commit source-config fixes on a branch; they are code changes like any other.
+
+Known open repairs (2026-12-03): Met (JSON-LD gone — needs a new source),
+Bayerische Staatsoper + Wiener Staatsoper/Staatsballett (month URLs), Royal
+Opera (5 of ~70 links read), Boston Ballet (1 of ~6 productions), Royal Swedish
+Ballet (3), Ballett Zürich (single dates, 1 link), Hungarian State Opera
+(repertoire page has no dates), Joffrey (bot wall — `--local`), Bolshoi /
+Mariinsky (no source).
 
 ### 4. Verify before asking — the first-pass review
 Review only what THIS crawl confirmed: `npm run review:pending -- --fresh`.

@@ -15,7 +15,7 @@
  * identical rules. A row the terminal would refuse to publish can never slip
  * onto the live site just because it was approved from a phone.
  */
-import { isNonPerformance } from './ingest-filters'
+import { isExcludedForCompany, isNonPerformance } from './ingest-filters'
 
 /** The minimum a row must expose for the guard to judge it. */
 export interface GuardableRow {
@@ -24,6 +24,8 @@ export interface GuardableRow {
   start_date: string
   end_date: string | null
   change_kind: string | null
+  /** When present, company-specific rules (visiting companies) apply too. */
+  company_slug?: string | null
 }
 
 /** Why a row was withheld — surfaced in the CLI output and the Telegram receipt. */
@@ -81,7 +83,9 @@ export function partitionForPublish<T extends GuardableRow>(
       hidden.push({ row, reason: 'cancelled' })
     } else if (hasImplausibleDates(row)) {
       hidden.push({ row, reason: 'implausible-date' })
-    } else if (isNonPerformance(row.title)) {
+    } else if (
+      row.company_slug ? isExcludedForCompany(row.company_slug, row.title) : isNonPerformance(row.title)
+    ) {
       hidden.push({ row, reason: 'non-performance' })
     } else if ((row.end_date ?? row.start_date) < today) {
       // A run that has already finished. The queue keeps such rows when a crawl

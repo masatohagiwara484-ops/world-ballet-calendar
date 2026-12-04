@@ -20,6 +20,12 @@ export interface DiffOutcome {
   cancelled: IngestPerformance[]
   /** Tally per change_kind for the Telegram digest / run summary. */
   counts: Record<ChangeKind, number>
+  /**
+   * Upcoming PENDING rows (never published) absent this run. Not cancellations —
+   * nothing to take down — but they must not sit in the queue to be approved
+   * later: the caller debounces them like a cancellation and then rejects them.
+   */
+  vanished: string[]
 }
 
 /** Classify one incoming row against its existing counterpart (if any). */
@@ -45,6 +51,29 @@ export function classify(
   return 'unchanged'
 }
 
+/** ISO day + n days. */
+function addDays(iso: string, n: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * True when the only difference is the start date moving forward on a run that
+ * has already opened: same last night, stored opening in the past, and the new
+ * "start" no later than a week from today (the first night still listed).
+ */
+export function isRunningDrift(
+  incoming: Pick<IngestPerformance, 'start_date' | 'end_date'>,
+  existing: Pick<ExistingRow, 'start_date' | 'end_date'>,
+  today: string
+): boolean {
+  return (
+    existing.start_date < today &&
+    incoming.start_date > existing.start_date &&
+    incoming.start_date <= addDays(today, 7) &&
+    incoming.end_date === existing.end_date
+  )
+}
+
 /**
  * Diff a run's incoming rows for a single source against the DB snapshot.
  *
@@ -53,7 +82,9 @@ export function classify(
  */
 export function diffRun(
   incoming: IngestPerformance[],
-  existing: Map<string, ExistingRow>
+  existing: Map<string, ExistingRow>,
+  /** ISO day treated as "today" — injectable so the self-test is date-stable. */
+  today: string = new Date().toISOString().slice(0, 10)
 ): DiffOutcome {
   const counts: Record<ChangeKind, number> = {
     new: 0,
@@ -101,16 +132,38 @@ export function diffRun(
     m.ex = existing.get(orphanId)
   }
 
-  const rows = matched.map(({ row, ex }) => {
+  const rows = matched.map(({ row: incomingRow, ex }) => {
+    // A run already in progress: houses drop past nights from their listing, so
+    // the extracted start creeps forward to "today" every crawl. That is not a
+    // date change — keep the stored opening night. (2026-12-04 crawl: every
+    // Nutcracker in progress came back "date-changed" and left the live site.)
+    const row = ex && isRunningDrift(incomingRow, ex, today) ? { ...incomingRow, start_date: ex.start_date } : incomingRow
     const change_kind = classify(row, ex)
     counts[change_kind] += 1
     return { ...row, change_kind, review_status: 'pending' as const }
   })
 
   // Cancellations: ids the DB had for this source that did not appear this run.
+  //
+  // Two kinds of absence are NOT cancellations and are skipped:
+  //   • a run that has already ENDED — houses drop finished shows from their
+  //     listing, so "gone" is the normal end of a run. Reporting those as
+  //     cancelled filled the 2026-12 queue with ~100 false ❌ rows (every ABT
+  //     2026 production, Paris's autumn Ring, …).
+  //   • a row that was never PUBLISHED (pending or rejected) — it was never on
+  //     the site, so there is nothing to take down. Rejected junk (Munich's
+  //     2002–2015 "Ballet extra" rows, Hamburg's year-0026 rows) re-surfaced as
+  //     "cancelled" on every single run.
   const cancelled: IngestPerformance[] = []
+  const vanished: string[] = []
   for (const [id, ex] of existing) {
     if (seen.has(id)) continue
+    if ((ex.end_date ?? ex.start_date) < today) continue
+    if (ex.review_status === 'pending') {
+      vanished.push(id)
+      continue
+    }
+    if (ex.review_status && ex.review_status !== 'published') continue
     counts.cancelled += 1
     cancelled.push({
       id,
@@ -130,5 +183,5 @@ export function diffRun(
     })
   }
 
-  return { rows, cancelled, counts }
+  return { rows, cancelled, counts, vanished }
 }

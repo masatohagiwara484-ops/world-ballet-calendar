@@ -26,6 +26,7 @@ both traceable.
 | [day-12-report.md](./day-12-report.md) | Honest state of the build, business odds & scale strategy |
 | [day-13-report.md](./day-13-report.md) | Travel-brand features & plan consolidation |
 | [day-14-report.md](./day-14-report.md) | Real-data surfacing, Google Maps & the Journal (#9) |
+| [day-16-report.md](./day-16-report.md) | Ingestion Phase 0 — accurate data for more houses (2026-12-03) |
 
 > Reports are historical records: their contents (including links to docs that have
 > since moved to `docs/archive/`) are kept as written at the time.

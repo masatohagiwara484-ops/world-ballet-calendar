@@ -218,8 +218,13 @@ async function exhaustListing(page: any, maxRounds: number, debug: boolean): Pro
       stable = 0
       continue
     }
-    // No growth and nothing left to click → two quiet rounds means we're done.
-    if (!clicked && ++stable >= 2) break
+    // No growth → done after two quiet rounds with nothing to click, or three
+    // rounds where a "more" control WAS clicked but nothing new appeared. The
+    // second case is a control that matches LOAD_MORE_RE but does not load
+    // anything (a filter toggle, a "more info" link): Paris, NYCB, SF Ballet and
+    // all seven Boston pages each burned 40 rounds (~90s) clicking one, every run.
+    stable += 1
+    if (stable >= (clicked ? 3 : 2)) break
   }
   console.log(`  · listing end: ${lastLinks} booking-links after pagination`)
 }
