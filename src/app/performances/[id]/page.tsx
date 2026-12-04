@@ -262,7 +262,9 @@ export default async function PerformancePage({ params }: Props) {
               <p className="mt-1 text-[15px] text-ivory/80">
                 {nights.cancelled
                   ? `${p.company.name} called off every night of this run.`
-                  : `The last night was ${formatDay(lastNight)}. This page stays as the record of the run.`}
+                  : nights.confirmed
+                    ? `The last night was ${formatDay(lastNight)}. This page stays as the record of the run.`
+                    : `This run closed on ${formatDay(p.end_date)}. This page stays as the record of the run.`}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -304,81 +306,83 @@ export default async function PerformancePage({ params }: Props) {
         </dl>
 
         {/* The booking desk — seat · stay · journey (not for a production that is over) */}
-        {!over && (<>
-        <section aria-label="Plan the evening" className="mt-8 grid lg:grid-cols-[1.3fr_1fr_1fr] border border-ivory rounded-[6px] overflow-hidden bg-stage-elevated">
-          <div className="p-6 bg-gold text-stage">
-            <p className="text-xs font-semibold tracking-[0.12em] uppercase text-stage/85">1 · The seat</p>
-            <p className="mt-2 font-serif text-4xl leading-none">
-              {priceFrom ? <>from {priceFrom}</> : p.price_range ?? 'Official box office'}
-            </p>
-            <p className="mt-2 mb-5 text-sm text-stage/85">
-              {priceFrom && p.price_range ? `${p.price_range} · ` : ''}sold by {p.company.name}
-            </p>
-            {tt ? (
-              <a
-                href={tt.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-13 min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-stage text-ivory text-base font-semibold hover:bg-stage-elevated transition-colors"
-              >
-                {tt.isBoxOffice ? 'Visit box office' : 'Book tickets'} <ArrowUpRight size={17} aria-hidden />
-              </a>
-            ) : (
-              <p className="text-sm">Booking opens closer to the dates.</p>
-            )}
-          </div>
-          <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
-            <p className="eyebrow">2 · The stay</p>
-            <p className="mt-2 font-serif text-2xl leading-tight">Hotels near {venue ?? p.company.city}</p>
-            <p className="mt-1 mb-5 text-sm text-ivory/75">{formatRange(checkIn, addDaysISO(checkOut, -1))} · 2 nights</p>
-            <a
-              href={hotelsUrl(ctx)}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
-              className="min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-ivory text-stage text-base font-semibold hover:bg-gold transition-colors"
-            >
-              Find hotels <ArrowUpRight size={17} aria-hidden />
-            </a>
-          </div>
-          <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
-            <p className="eyebrow">3 · The journey</p>
-            <p className="mt-2 mb-4 font-serif text-2xl leading-tight">Getting to {p.company.city}</p>
-            <div className="grid grid-cols-2 gap-2">
-              {journey.map((b) => (
+        {!over && (
+          <>
+            <section aria-label="Plan the evening" className="mt-8 grid lg:grid-cols-[1.3fr_1fr_1fr] border border-ivory rounded-[6px] overflow-hidden bg-stage-elevated">
+              <div className="p-6 bg-gold text-stage">
+                <p className="text-xs font-semibold tracking-[0.12em] uppercase text-stage/85">1 · The seat</p>
+                <p className="mt-2 font-serif text-4xl leading-none">
+                  {priceFrom ? <>from {priceFrom}</> : p.price_range ?? 'Official box office'}
+                </p>
+                <p className="mt-2 mb-5 text-sm text-stage/85">
+                  {priceFrom && p.price_range ? `${p.price_range} · ` : ''}sold by {p.company.name}
+                </p>
+                {tt ? (
+                  <a
+                    href={tt.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-13 min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-stage text-ivory text-base font-semibold hover:bg-stage-elevated transition-colors"
+                  >
+                    {tt.isBoxOffice ? 'Visit box office' : 'Book tickets'} <ArrowUpRight size={17} aria-hidden />
+                  </a>
+                ) : (
+                  <p className="text-sm">Booking opens closer to the dates.</p>
+                )}
+              </div>
+              <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
+                <p className="eyebrow">2 · The stay</p>
+                <p className="mt-2 font-serif text-2xl leading-tight">Hotels near {venue ?? p.company.city}</p>
+                <p className="mt-1 mb-5 text-sm text-ivory/75">{formatRange(checkIn, addDaysISO(checkOut, -1))} · 2 nights</p>
                 <a
-                  key={b.key}
-                  href={b.href}
+                  href={hotelsUrl(ctx)}
                   target="_blank"
                   rel="noopener noreferrer sponsored"
-                  className="h-11 flex items-center justify-center rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep transition-colors"
+                  className="min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-ivory text-stage text-base font-semibold hover:bg-gold transition-colors"
                 >
-                  {b.key === 'experiences' ? 'Tours' : b.key === 'transfers' ? 'Transfer' : b.key === 'trains' ? 'Trains' : 'Flights'}
+                  Find hotels <ArrowUpRight size={17} aria-hidden />
                 </a>
-              ))}
-            </div>
-          </div>
-        </section>
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80">
-          {p.last_verified && (
-            <span className="inline-flex items-center gap-1.5">
-              <Check size={14} aria-hidden className="text-gold" />
-              Dates confirmed with the company on {formatDay(p.last_verified.slice(0, 10))}
-              {p.source_url && (
-                <>
-                  {' · '}
-                  <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
-                    official source
-                  </a>
-                </>
+              </div>
+              <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
+                <p className="eyebrow">3 · The journey</p>
+                <p className="mt-2 mb-4 font-serif text-2xl leading-tight">Getting to {p.company.city}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {journey.map((b) => (
+                    <a
+                      key={b.key}
+                      href={b.href}
+                      target="_blank"
+                      rel="noopener noreferrer sponsored"
+                      className="h-11 flex items-center justify-center rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep transition-colors"
+                    >
+                      {b.key === 'experiences' ? 'Tours' : b.key === 'transfers' ? 'Transfer' : b.key === 'trains' ? 'Trains' : 'Flights'}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </section>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80">
+              {p.last_verified && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={14} aria-hidden className="text-gold" />
+                  Dates confirmed with the company on {formatDay(p.last_verified.slice(0, 10))}
+                  {p.source_url && (
+                    <>
+                      {' · '}
+                      <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+                        official source
+                      </a>
+                    </>
+                  )}
+                </span>
               )}
-            </span>
-          )}
-          <span>
-            Steps 2–3 are partner links; we may earn a commission, at no cost to you.{' '}
-            <Link href="/disclosure" className="underline underline-offset-4">How we earn</Link>
-          </span>
-        </div>
-        </>)}
+              <span>
+                Steps 2–3 are partner links; we may earn a commission, at no cost to you.{' '}
+                <Link href="/disclosure" className="underline underline-offset-4">How we earn</Link>
+              </span>
+            </div>
+          </>
+        )}
 
         {/* On this page */}
         <nav
@@ -401,7 +405,9 @@ export default async function PerformancePage({ params }: Props) {
           <section aria-labelledby="nights" className="lg:col-span-2">
             <SectionTitle id="nights">Nights &amp; cast</SectionTitle>
             <p className="mt-2 mb-6 text-[15px] text-ivory/80 max-w-2xl">
-              {nights.confirmed
+              {nights.cancelled
+                ? 'Every night of this run was cancelled by the house.'
+                : nights.confirmed
                 ? `${nights.total} ${nights.total === 1 ? 'performance' : 'performances'}${over ? '' : ` · ${nights.remaining} still ahead`}. Times are ${p.company.city} time. Casting is announced by the house, usually a few weeks before each night — never a guessed name.`
                 : `The house has not published its nights to us yet. ${NIGHTS_TBC_LONG} Casting follows a few weeks before each night — never a guessed name.`}
             </p>
@@ -460,20 +466,22 @@ export default async function PerformancePage({ params }: Props) {
               >
                 More in {p.company.city}
               </Link>
-              <AddToCalendar
-                event={{
-                  id: p.id,
-                  title: p.title,
-                  company: p.company.name,
-                  startDate: p.start_date,
-                  endDate: p.end_date,
-                  venue: venue ?? undefined,
-                  city: p.company.city,
-                  country: p.company.country,
-                  url: ticket ?? undefined,
-                  description: p.description ?? undefined,
-                }}
-              />
+              {!over && (
+                <AddToCalendar
+                  event={{
+                    id: p.id,
+                    title: p.title,
+                    company: p.company.name,
+                    startDate: p.start_date,
+                    endDate: p.end_date,
+                    venue: venue ?? undefined,
+                    city: p.company.city,
+                    country: p.company.country,
+                    url: ticket ?? undefined,
+                    description: p.description ?? undefined,
+                  }}
+                />
+              )}
             </div>
           </section>
           <div className="lg:pt-14">
@@ -573,7 +581,7 @@ export default async function PerformancePage({ params }: Props) {
             <p className="text-xs text-ivory/75">{priceFrom ? 'Tickets from' : nights.next ? `Next${nightTime(nights.next) ? ` · ${nightTime(nights.next)}` : ''}` : p.company.name}</p>
             <p className="font-serif text-2xl leading-none truncate">
               {priceFrom ??
-(nights.next ? formatNight(nights.next.date) : formatRange(p.start_date, p.end_date))}
+                (nights.next ? formatNight(nights.next.date) : formatRange(p.start_date, p.end_date))}
             </p>
           </div>
           <a

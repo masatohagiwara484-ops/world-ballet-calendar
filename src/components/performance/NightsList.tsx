@@ -40,13 +40,15 @@ function NightLine({ row, city, runTicketUrl, people }: { row: NightRow } & Omit
   const struck = past || cancelled
   const time = nightTime(n)
   const cast = n.cast ?? []
-  const ticket = bookable ? n.ticket_url ?? runTicketUrl : null
+  // A crawled link is only ever an http(s) page; anything else falls back to the run's box office.
+  const ownTicket = n.ticket_url && /^https?:\/\//i.test(n.ticket_url) ? n.ticket_url : null
+  const ticket = bookable ? ownTicket ?? runTicketUrl : null
   const strike = struck ? 'line-through decoration-1' : ''
 
   return (
     <li
       className={`grid grid-cols-[1fr_auto] md:grid-cols-[200px_1fr_auto] gap-x-6 gap-y-2 py-4 border-b border-[rgba(25,23,20,0.16)] ${
-        struck ? 'text-ivory/45' : ''
+        struck ? 'text-ivory/65' : ''
       }`}
     >
       {/* When */}
@@ -78,7 +80,9 @@ function NightLine({ row, city, runTicketUrl, people }: { row: NightRow } & Omit
           <>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-[15px]">
               {cast.map((c, i) => {
-                const slug = c.person_slug ?? people[c.name.toLowerCase()]
+                // Link only to a people page that exists.
+                const byName = people[c.name.toLowerCase()]
+                const slug = c.person_slug && Object.values(people).includes(c.person_slug) ? c.person_slug : byName
                 return (
                   <div key={`${c.role ?? ''}-${c.name}-${i}`} className="contents">
                     <dt className={`text-xs font-semibold tracking-[0.1em] uppercase pt-[3px] ${struck ? '' : 'text-ivory/60'}`}>
@@ -160,7 +164,7 @@ export default function NightsList(props: Props) {
     <>
       {earlier.length > 0 && (
         <details className="mb-6 group">
-          <summary className="cursor-pointer list-none min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-ivory/75 hover:text-gold">
+          <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-ivory/75 hover:text-gold">
             <span aria-hidden className="transition-transform group-open:rotate-90 motion-reduce:transition-none">›</span>
             {earlier.length} earlier {earlier.length === 1 ? 'night' : 'nights'} already performed
           </summary>
