@@ -10,7 +10,7 @@ lives in `docs/ROADMAP.md` (P4 / M6); this file is the how-to.
 |---|---|---|---|
 | GetYourGuide | 観光・ツアー | ✅ 稼働中 | 直接提携 `partner_id=UCDLK80`（コードに既定値あり） |
 | Booking.com | ホテル | ❌ ID なし | リンクは通常の検索として機能 |
-| Tiqets | 美術館・観光施設 | ❌ ID なし | 同上 |
+| Tiqets | 美術館・観光施設 | ✅ 稼働（2026-12-04） | Travelpayouts 経由 `p=2074` `campaign_id=89`（コードに既定値あり） |
 | Trainline | 鉄道 | ❌ ID なし | 同上 |
 | Welcome Pickups | 空港送迎 | ❌ ID なし | 同上 |
 | Airalo | eSIM | ❌ ID なし | 同上 |

@@ -76,12 +76,21 @@ const WELCOME_PICKUPS_REF = env(process.env.NEXT_PUBLIC_WELCOME_PICKUPS_REF)
 const AIRALO_REF = env(process.env.NEXT_PUBLIC_AIRALO_REF)
 
 // Travelpayouts. Literal process.env reads — Next inlines only these.
-const TP_MARKER = env(process.env.NEXT_PUBLIC_TP_MARKER)
-const TP_TRS = env(process.env.NEXT_PUBLIC_TP_TRS)
+// Like GYG above, the fallbacks are the owner's real production values (they
+// appear in every public link, so they are not secrets): the account marker,
+// the premierestages.com project (trs), and each brand's program id (p) /
+// campaign_id taken from a link the owner generated in the dashboard. An env
+// var still overrides each one.
+const TP_MARKER = env(process.env.NEXT_PUBLIC_TP_MARKER) ?? '816769'
+const TP_TRS = env(process.env.NEXT_PUBLIC_TP_TRS) ?? '611458'
 type TpBrand = 'booking' | 'tiqets' | 'trainline' | 'welcomepickups' | 'airalo'
 const TP_PROGRAM: Record<TpBrand, { p?: string; campaign?: string }> = {
   booking: { p: env(process.env.NEXT_PUBLIC_TP_P_BOOKING), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_BOOKING) },
-  tiqets: { p: env(process.env.NEXT_PUBLIC_TP_P_TIQETS), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_TIQETS) },
+  // Tiqets — from the owner's generated link (2026-12-04): p=2074, campaign_id=89.
+  tiqets: {
+    p: env(process.env.NEXT_PUBLIC_TP_P_TIQETS) ?? '2074',
+    campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_TIQETS) ?? '89',
+  },
   trainline: { p: env(process.env.NEXT_PUBLIC_TP_P_TRAINLINE), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_TRAINLINE) },
   welcomepickups: {
     p: env(process.env.NEXT_PUBLIC_TP_P_WELCOME_PICKUPS),
