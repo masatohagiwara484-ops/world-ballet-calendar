@@ -68,7 +68,18 @@ async function main() {
     assert.equal(g.searchParams.get('partner_id'), 'UCDLK80')
     assert.equal(g.searchParams.get('cmp'), 'perf-desk')
 
-    assert.equal(url(a.attractionsUrl(vienna)).searchParams.get('partner'), null)
+    // Tiqets earns out of the box through Travelpayouts, with the values of the
+    // owner's own generated link (marker 816769 · trs 611458 · p 2074 · campaign 89).
+    const t = url(a.attractionsUrl(vienna))
+    assert.equal(t.origin + t.pathname, 'https://tp.media/r')
+    for (const [k, v] of Object.entries({ marker: '816769', trs: '611458', p: '2074', campaign_id: '89', sub_id: 'perf-desk' }))
+      assert.equal(t.searchParams.get(k), v, k)
+    const tin = url(t.searchParams.get('u')!)
+    assert.equal(tin.hostname, 'www.tiqets.com')
+    assert.equal(tin.searchParams.get('q'), 'Vienna')
+    assert.equal(tin.searchParams.get('partner'), null)
+    // A brand with no program id stays a plain link even with the marker built in.
+    assert.equal(url(a.hotelsUrl(vienna)).hostname, 'www.booking.com')
     assert.equal(a.transfersUrl(vienna), 'https://www.welcomepickups.com/')
 
     // Trains: a route page only with an origin, both ends Trainline countries.
@@ -106,7 +117,7 @@ async function main() {
     // Status board: only GYG earns.
     assert.deepEqual(
       Object.entries(a.PARTNER_STATUS).filter(([, v]) => v).map(([k]) => k),
-      ['getyourguide']
+      ['getyourguide', 'tiqets']
     )
 
     // Stay dating: next published night, not the run's first date.
