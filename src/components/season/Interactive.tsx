@@ -25,6 +25,8 @@ import { experiencesUrl, flightsUrl, hotelsUrl } from '@/lib/affiliate'
 import { KIND_LABEL } from '@/components/shared/design'
 import { formatRange } from '@/components/shared/format'
 import { daysBetween, heatmap, runsInWeek, timeline, type Run } from '@/lib/season'
+import { hasConfirmedNights, isPastNight, nightsIn, nightTime, runSpan, NIGHTS_TBC } from '@/lib/nights'
+import { timezoneOf } from '@/lib/geo'
 import {
   Disclosure,
   TicketLink,
@@ -132,8 +134,19 @@ export function TimelineView({
         <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] bg-gold" />Ballet</span>
         <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] border border-ivory bg-stage-elevated" />Opera</span>
         <span className="inline-flex items-center gap-2"><span className="h-4 border-l border-dashed border-gold" />Today</span>
+        <span className="inline-flex items-center gap-2">
+          <span className="relative w-6 h-3 rounded-[2px] bg-gold">
+            <span className="absolute bottom-0 left-[30%] h-[5px] border-l-2 border-stage" />
+            <span className="absolute bottom-0 left-[70%] h-[5px] border-l-2 border-stage" />
+          </span>
+          A performance
+        </span>
         <span className="md:hidden">Swipe sideways for later months →</span>
       </div>
+      <p className="-mt-1 mb-3 text-[13px] text-ivory/70 max-w-3xl">
+        A bar runs from a production&rsquo;s first night to its last — not every date inside it is a performance.
+        Where the house has published its nights, each one is marked on the bar; open a bar for dates and times.
+      </p>
 
       <div ref={scroller} className="overflow-x-auto -mx-4 md:mx-0">
         <div className="min-w-[1080px] px-4 md:px-0">
@@ -171,7 +184,11 @@ export function TimelineView({
                     const on = selId === b.run.id
                     const top = 7 + b.lane * LANE
                     const href = viewHref(params, { run: b.run.id })
-                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(b.run.start_date, b.run.end_date)}`
+                    const span = runSpan(b.run) ?? { start: b.run.start_date, end: b.run.end_date }
+                    const shown = nightsIn(b.run, from, to)
+                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(span.start, span.end)}, ${
+                      shown ? `${shown.length} ${shown.length === 1 ? 'performance' : 'performances'} shown` : NIGHTS_TBC.toLowerCase()
+                    }`
                     const pick = (e: React.MouseEvent) => {
                       e.preventDefault()
                       choose(on ? null : b.run.id)
@@ -191,7 +208,15 @@ export function TimelineView({
                           )}
                           style={{ left: `${b.left}%`, width: `${b.width}%`, top }}
                         >
-                          {b.inside && <span className="text-xs font-medium whitespace-nowrap">{b.run.title}</span>}
+                          {b.ticks?.map((t) => (
+                            <span
+                              key={t}
+                              aria-hidden
+                              className={clsx('absolute bottom-0 h-[6px] border-l-2 -translate-x-1/2', ballet ? 'border-stage' : 'border-ivory')}
+                              style={{ left: `${t}%` }}
+                            />
+                          ))}
+                          {b.inside && <span className="relative text-xs font-medium whitespace-nowrap">{b.run.title}</span>}
                         </a>
                         {!b.inside && (
                           <a
@@ -253,6 +278,7 @@ function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; toda
             {run.company.name}
             {venue ? ` · ${venue}` : ''} · {formatRange(run.start_date, run.end_date)}
           </p>
+          <NightsLine run={run} from={checkIn} />
           {also.length > 0 && (
             <p className="mt-2 text-sm">
               Also in {run.company.city} then:{' '}
@@ -269,7 +295,7 @@ function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; toda
         </div>
         <div className="flex flex-wrap gap-2">
           <TicketLink run={run} className="!bg-gold !text-stage !border-gold h-12 min-h-[48px] px-5" />
-          <a href={hotelsUrl(ctxFor(run, checkIn, out))} {...partner} className={outline + ' min-h-[48px]'}>
+          <a href={hotelsUrl({ ...ctxFor(run, checkIn, out), placement: 'cal-timeline' })} {...partner} className={outline + ' min-h-[48px]'}>
             Hotels, {stayRange(checkIn, out)} <ArrowUpRight size={14} aria-hidden />
           </a>
           <Link href={`/performances/${run.id}`} className={outline + ' min-h-[48px]'}>
@@ -279,6 +305,43 @@ function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; toda
       </div>
       <Disclosure className="mt-3" />
     </div>
+  )
+}
+
+/** The run's next published nights, or the honest "to be confirmed". */
+function NightsLine({ run, from }: { run: Run; from: string }) {
+  // Tonight's show drops off once its curtain is up — decided after mount, so
+  // the server-rendered panel and hydration never disagree about the clock.
+  const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => setNow(new Date()), [])
+  const tz = timezoneOf(run.company.city, run.company.country_code)
+  const ahead = nightsIn(run, from, '9999-12-31')?.filter((n) => !now || !isPastNight(n, tz, now)) ?? null
+  if (!ahead) return <p className="mt-1 text-sm text-ivory/70">{NIGHTS_TBC} — check the box office for the exact nights.</p>
+  if (!ahead.length) return null
+  return (
+    <p className="mt-1 text-sm text-ivory/85">
+      <span className="font-semibold">Next nights: </span>
+      {ahead.slice(0, 4).map((n, i) => (
+        <span key={`${n.date}${n.start_time ?? ''}`}>
+          {i > 0 && ' · '}
+          {format(parseISO(n.date), 'EEE d MMM')}
+          {nightTime(n) ? ` ${nightTime(n)}` : ''}
+        </span>
+      ))}
+      {ahead.length > 4 && ` · +${ahead.length - 4} more`}
+    </p>
+  )
+}
+
+/** Which nights of this week the run actually plays. */
+function WeekNights({ run, week }: { run: Run; week: string }) {
+  if (!hasConfirmedNights(run)) return <span className="block text-xs text-ivory/60">{NIGHTS_TBC}</span>
+  const nights = nightsIn(run, week, addDaysISO(week, 7)) ?? []
+  if (!nights.length) return null
+  return (
+    <span className="block text-xs text-ivory/85">
+      {nights.map((n) => `${format(parseISO(n.date), 'EEE')}${nightTime(n) ? ` ${nightTime(n)}` : ''}`).join(' · ')}
+    </span>
   )
 }
 
@@ -440,7 +503,7 @@ function WeekPanel({
   const checkIn = week > today ? week : today
   const weekOut = addDaysISO(week, 7)
   const out = addDaysISO(checkIn, 3) < weekOut ? addDaysISO(checkIn, 3) : weekOut
-  const ctx = ctxFor(runs[0], checkIn, out)
+  const ctx = { ...ctxFor(runs[0], checkIn, out), placement: 'cal-weeks' }
   return (
     <aside aria-label={`${city}, week of ${short(week)}`} className="relative border border-ivory bg-stage-elevated rounded-[6px] p-5">
       {onClose && (
@@ -469,6 +532,7 @@ function WeekPanel({
                 <span className={clsx('text-xs', last ? 'text-gold font-semibold' : 'text-ivory/70')}>
                   {KIND_LABEL[r.kind]} · {last ? `last night ${short(r.end_date)}` : r.start_date > week ? `from ${short(r.start_date)}` : `until ${short(r.end_date)}`}
                 </span>
+                <WeekNights run={r} week={week} />
               </span>
               <TicketLink run={r} />
             </li>

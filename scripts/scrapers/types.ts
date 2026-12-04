@@ -25,6 +25,19 @@ export interface RawPerformance {
   ticket_url?: string
   price_range?: string
   is_featured?: boolean
+  /*
+   * Per-night detail — only meaningful on a row that is ONE performance
+   * (start_date == end_date). Carried onto Performance.nights by the
+   * normalizer; see docs/features/performance-nights-spec.md.
+   */
+  /** Local curtain time as published ("19:30", "7.30pm", "19h30"). */
+  start_time?: string
+  /** As published: "sold out", "cancelled", "changed"… (else scheduled). */
+  night_status?: string
+  /** Principal cast for THIS night, verbatim from the page. */
+  cast?: { role?: string; name: string }[]
+  /** When the house published that cast (any date format). */
+  cast_announced_on?: string
 }
 
 export interface ScraperAdapter {

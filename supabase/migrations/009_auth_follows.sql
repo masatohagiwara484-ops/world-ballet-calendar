@@ -14,24 +14,30 @@ alter table public.subscribers
 
 create index if not exists follows_user_id_idx on public.follows (user_id);
 
+-- Policies use (select auth.uid()) so it is evaluated once per query, and are
+-- dropped first so this file is safe to re-run (see also 011_hardening).
 -- Authenticated users may read/write only their own rows. Anonymous writes
 -- (service-role, bypasses RLS) and the weekly digest's email-keyed reads
 -- (also service-role) are unaffected.
 
+drop policy if exists "follows_select_own" on public.follows;
 create policy "follows_select_own" on public.follows
   for select to authenticated
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 
+drop policy if exists "follows_insert_own" on public.follows;
 create policy "follows_insert_own" on public.follows
   for insert to authenticated
-  with check (user_id = auth.uid());
+  with check (user_id = (select auth.uid()));
 
+drop policy if exists "follows_delete_own" on public.follows;
 create policy "follows_delete_own" on public.follows
   for delete to authenticated
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 
 -- subscribers: authenticated users may read only their own row (so the
 -- browser client can check "am I already on the list").
+drop policy if exists "subscribers_select_own" on public.subscribers;
 create policy "subscribers_select_own" on public.subscribers
   for select to authenticated
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));

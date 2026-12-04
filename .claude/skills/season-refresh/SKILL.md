@@ -48,6 +48,8 @@ markers of ended runs); everything else stays for the owner.
 ### 2. Crawl everything
 ```bash
 INGEST_DEBUG=1 INGEST_TELEGRAM=off npm run ingest -- --all --live
+# first run after the per-night ingestion shipped (Phase 1): add --force once,
+# so unchanged pages are re-read and their nights get staged
 ```
 Each source is isolated; one failure never stops the run. The run ends with a
 **house health** table (also saved to `scripts/ingest/.reports/health-latest.json`):
@@ -61,6 +63,9 @@ Extraction uses `INGEST_MODEL` (default `claude-opus-5-5`, effort `INGEST_EFFORT
 evidence aren't on the page are dropped and logged), and the model is told the
 company name and its existing titles, so guests are excluded and titles stay
 stable. `INGEST_TELEGRAM=off` keeps the run quiet when Telegram isn't in use.
+
+After the crawl, `npm run audit:nights` shows per house how many upcoming runs
+now carry nights / times / cast — include it in the before/after report.
 
 ### 3. Repair the ones that failed — this is the step a script cannot do
 For each *empty / blocked / error* house, open its official site in Chrome and

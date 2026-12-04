@@ -101,6 +101,8 @@ export function extractJsonApi(json: string, companySlug: string, cfg: JsonApiCo
       title,
       start_date,
       end_date: end_date ?? start_date,
+      // Only a single-date item is a night; the normalizer reads the time off an ISO datetime.
+      start_time: typeof raw[cfg.startField] === 'string' && String(raw[cfg.startField]).includes('T') ? String(raw[cfg.startField]) : undefined,
       ticket_url,
     })
   }

@@ -20,13 +20,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { companies } from '../data/companies'
 import { clearKeyboard, formatDigest, sendDigest, type DigestLine } from './telegram'
+import { describeAwaiting, runsWithAwaitingNights } from './night-review'
 
 /** Every field the digest and the Details view need, in one read. */
 export const PENDING_COLUMNS =
-  'id, company_slug, title, kind, start_date, end_date, venue, price_range, ticket_url, affiliate_url, confidence, change_kind, source_url'
+  'id, company_slug, title, kind, start_date, end_date, venue, price_range, ticket_url, affiliate_url, confidence, change_kind, source_url, review_status'
 
 export interface PendingRow {
   id: string
+  review_status?: string
   company_slug: string
   title: string
   kind: string
@@ -39,6 +41,8 @@ export interface PendingRow {
   confidence: number | null
   change_kind: string | null
   source_url: string | null
+  /** In-memory only: what awaits review in this run's NIGHTS ("3 nights to add"). */
+  night_note?: string
 }
 
 export interface PushResult {
@@ -74,7 +78,28 @@ export async function fetchPending(
 
   const { data, error } = await query
   if (error) throw new Error(error.message)
-  return (data ?? []) as PendingRow[]
+  const rows = (data ?? []) as PendingRow[]
+  return withAwaitingNights(client, rows, slug)
+}
+
+/**
+ * Add the night review to a set of run rows: each run's awaiting nights become
+ * its `night_note`, and runs that are already live but have nights awaiting
+ * review join the list (as change_kind 'nights') so one approval reaches them.
+ */
+export async function withAwaitingNights(client: SupabaseClient, rows: PendingRow[], slug?: string): Promise<PendingRow[]> {
+  const awaiting = await runsWithAwaitingNights(client, slug)
+  if (!awaiting.size) return rows
+  const have = new Set(rows.map((r) => r.id))
+  const extraIds = [...awaiting.keys()].filter((id) => !have.has(id))
+  let extra: PendingRow[] = []
+  if (extraIds.length) {
+    const { data } = await client.from('performances').select(PENDING_COLUMNS).in('id', extraIds).eq('review_status', 'published')
+    extra = ((data ?? []) as PendingRow[]).map((r) => ({ ...r, change_kind: 'nights' }))
+  }
+  return [...rows, ...extra]
+    .map((r) => (awaiting.has(r.id) ? { ...r, night_note: describeAwaiting(awaiting.get(r.id)!) } : r))
+    .sort((a, b) => a.company_slug.localeCompare(b.company_slug) || a.start_date.localeCompare(b.start_date))
 }
 
 /** Group rows by house, preserving the query's ordering. */
@@ -94,7 +119,7 @@ export function companyName(slug: string): string {
 }
 
 /** Turn pending rows into digest lines (no `was` — the previous date isn't kept here). */
-function toDigestLines(rows: PendingRow[]): DigestLine[] {
+export function toDigestLines(rows: PendingRow[]): DigestLine[] {
   return rows.map((r) => ({
     change_kind: r.change_kind ?? 'new',
     title: r.title,
@@ -103,6 +128,8 @@ function toDigestLines(rows: PendingRow[]): DigestLine[] {
     kind: r.kind,
     price: r.price_range,
     confidence: r.confidence,
+    // A run that is ONLY a night change shows what changed instead of its dates.
+    note: r.change_kind === 'nights' ? r.night_note : undefined,
   }))
 }
 
@@ -140,6 +167,8 @@ async function recordPendingBatch(
     telegram_message_id: string | null
     performance_ids: string[]
     counts: Record<string, number>
+    /** Refreshed on every re-send of the standing batch: the moment its rows were read. */
+    created_at: string
   }
 ): Promise<void> {
   const { error } = await client
@@ -159,6 +188,8 @@ export async function pushPendingDigests(
   chatId: string,
   opts: { slug?: string; limit?: number } = {}
 ): Promise<PushResult> {
+  // What the digests show is read NOW; an approval publishes no night a crawl touched after this.
+  const shownAt = new Date().toISOString()
   const rows = await fetchPending(client, opts.slug)
   const byCompany = groupByCompany(rows)
   const runId = `manual-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`
@@ -202,6 +233,7 @@ export async function pushPendingDigests(
         telegram_message_id: messageId,
         performance_ids: list.map((r) => r.id),
         counts,
+        created_at: shownAt,
       })
       result.sent += 1
     } catch (err) {

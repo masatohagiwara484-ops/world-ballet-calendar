@@ -251,6 +251,26 @@ instead of accumulating dead ones.
 `npm run review:pending` remains the terminal equivalent, and both paths publish
 through the same guard — nothing is only-approvable from one surface.
 
+### Nights & cast (performance_nights)
+
+Every crawl also stages the **individual nights** (date, local time, status,
+principal cast) of each run — needs migrations 010, 012 and 013. They follow the same
+gate: new nights wait as `pending`; a change to a published night is stored as
+`pending_change` beside the live row (the site keeps showing the approved
+version); a published night that disappears from the house's page becomes a
+pending cancellation, and if more than half of a run's future nights vanish in
+one crawl they are held as a likely broken page. The digest shows them under
+**🌙 NIGHTS & CAST**; approving a house publishes its nights through
+`src/lib/night-review.ts` (date within the run ±1 day, curtain 10:00–23:30, ≤ 2
+nights a date). Auto-approve only ever adds nights to new runs — any change to a
+live run's nights goes to the owner.
+
+- **First crawl after the nights deploy: add `--force`** (`npm run ingest -- --all --live --force`).
+  Unchanged pages are otherwise skipped by the page-hash cache, so their nights
+  would never be staged.
+- Coverage: `npm run audit:nights` — per house, upcoming runs with nights, times
+  and cast, plus what is awaiting review (the launch gate in the spec).
+
 ## 7. `--local` — the Mac / browser-saved HTML path (recommended for launch)
 
 Most major houses return **403 to any datacenter IP** (GitHub Actions, Vercel),

@@ -2,16 +2,20 @@
  * PerformanceRow — the ONE way a performance run is listed across the site
  * (company season, work, person, city, search, this week). Printed-programme
  * row: dates · title + who/where · Tickets, with a "Stay nearby" link dated to
- * the run so every listing carries both earning paths (tickets, hotel).
+ * the run so every listing carries both earning paths (tickets, hotel). Under
+ * the dates: how many nights, or "Nights to be confirmed" — the run span is
+ * never presented as a show every night.
  *
  * Server component — no client JS.
  */
 import Link from 'next/link'
+import clsx from 'clsx'
 import { ArrowUpRight } from 'lucide-react'
 import { formatRange } from './format'
 import { creditLine, KIND_LABEL, ticketTarget } from './design'
-import { hotelsUrl } from '@/lib/affiliate'
-import { addDaysISO, todayISO } from '@/lib/dates'
+import { hotelsUrl, performanceStay } from '@/lib/affiliate'
+import { timezoneOf } from '@/lib/geo'
+import { hasConfirmedNights, nightsLabel } from '@/lib/nights'
 import type { PerformanceWithCompany } from '@/lib/types'
 
 interface Props {
@@ -28,16 +32,19 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
   const tt = ticketTarget(p, p.company)
   const venue = p.venue ?? p.company.venue
   const credit = showCredits ? creditLine(p) : null
-  const today = todayISO()
-  const checkIn = p.start_date > today ? p.start_date : today
+  // Dated to the next real night when the house has published them.
   const stay = hotelsUrl({
     city: p.company.city,
     country: p.company.country,
     lat: p.company.lat,
     lng: p.company.lng,
-    startDate: checkIn,
-    endDate: addDaysISO(checkIn, 2),
+    ...performanceStay(p, timezoneOf(p.company.city, p.company.country_code)),
+    placement: 'row-stay',
   })
+  // A run is not a show every night: say how many nights, or that they are
+  // still to be confirmed by the house.
+  const nightsNote = nightsLabel(p, timezoneOf(p.company.city, p.company.country_code))
+  const confirmed = hasConfirmedNights(p)
   const who = [hideCompany ? null : p.company.name, venue, hideCompany ? null : p.company.city]
     .filter(Boolean)
     .join(' · ')
@@ -49,6 +56,10 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
         <span className="md:block md:mt-0.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-ivory/60">
           <span className="md:hidden"> · </span>
           {KIND_LABEL[p.kind]}
+          <span className={clsx('font-medium normal-case tracking-normal', confirmed ? 'text-ivory/85' : 'text-ivory/60')}>
+            {' · '}
+            {nightsNote}
+          </span>
         </span>
       </p>
       <div className="min-w-0">

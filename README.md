@@ -113,6 +113,9 @@ The complete `npm run` script list (canonical — keep in sync with `package.jso
 | `telegram:setwebhook [-- --url <origin>] [-- --drop]` | Register the approval webhook, reading the token from `.env.local` (avoids the empty-shell-variable 404) |
 | `telegram:check` | Read-only self-check that the Telegram approval channel is wired (getMe/getChat/getWebhookInfo) |
 | `telegram:selftest` | Offline check of approval auth + publish guard + message limits (runs in CI) |
+| `audit:nights [-- --slug <s>]` | Read-only coverage of per-night data: upcoming runs with nights / times / cast, and nights awaiting review |
+| `nights:selftest` | Performance-night rules (past/remaining, stay nights, venue timezone) every view uses (runs in CI) |
+| `affiliate:selftest` | Partner links with no ids / direct ids / Travelpayouts, and hotel dating to the next night (offline; setup: `docs/AFFILIATE_SETUP.md`) |
 | `discover:feeds` / `inspect:feed` | Probe houses for official iCal/RSS/JSON feeds · inspect one feed |
 | `inspect:dump` | Inspect a saved ingest HTML dump |
 | `clean:published` | Maintenance cleanup of published rows |
@@ -121,7 +124,7 @@ The complete `npm run` script list (canonical — keep in sync with `package.jso
 
 Ops runbook for the ingestion commands: [`docs/INGESTION_SETUP.md`](./docs/INGESTION_SETUP.md).
 Every PR runs CI (`.github/workflows/ci.yml`): lint → `validate:data` →
-`ingest:selftest` → `telegram:selftest` → build.
+`ingest:selftest` → `telegram:selftest` → `nights:selftest` → build.
 
 ## Documentation
 

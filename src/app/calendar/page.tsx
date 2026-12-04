@@ -59,6 +59,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
       venue: r.venue,
       ticket_url: r.ticket_url,
       affiliate_url: r.affiliate_url,
+      // Only what the views read from each night — cast and links stay server-side.
+      nights: r.nights?.map((n) => ({ performance_id: n.performance_id, date: n.date, start_time: n.start_time, status: n.status })),
       company: {
         slug: r.company.slug,
         name: r.company.name,

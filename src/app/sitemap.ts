@@ -4,6 +4,8 @@ import { getCities } from '@/lib/cities'
 import { buildGraphAsync } from '@/lib/graph'
 import { journal } from '@/data/journal'
 import { SITE_URL } from '@/lib/site'
+import { timezoneOf } from '@/lib/geo'
+import { nightState } from '@/lib/nights'
 export const revalidate = 3600
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -70,12 +72,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.5,
     }))
 
-    const performancePages: MetadataRoute.Sitemap = performances.map((p) => ({
-      url: `${baseUrl}/performances/${p.id}`,
-      lastModified: now,
-      changeFrequency: 'weekly',
-      priority: 0.6,
-    }))
+    // Only runs still to play: an ended run's page is the noindex record, and
+    // after ENDED_RETENTION_DAYS it redirects to its work.
+    const performancePages: MetadataRoute.Sitemap = performances
+      .filter((p) => !nightState(p, timezoneOf(p.company.city, p.company.country_code)).ended)
+      .map((p) => ({
+        url: `${baseUrl}/performances/${p.id}`,
+        lastModified: now,
+        changeFrequency: 'weekly' as const,
+        priority: 0.6,
+      }))
 
     return [
       ...staticRoutes,

@@ -75,6 +75,46 @@ export interface Performance {
    */
   last_verified?: string
   source_url?: string
+  /**
+   * The individual performances inside the run, when the house has published
+   * them and the owner approved them (sorted by date, then time). Absent or
+   * empty = nights not yet confirmed: the run must NOT be shown as a show every
+   * night. Helpers: src/lib/nights.ts.
+   */
+  nights?: PerformanceNight[]
+}
+
+/** Status of one night as published by the house. */
+export type NightStatus = 'scheduled' | 'sold_out' | 'cancelled' | 'changed'
+
+/** One principal role on one night, exactly as the house announced it. */
+export interface CastCredit {
+  role?: string
+  name: string
+  /** /people/[slug] when the name resolved to a known person. */
+  person_slug?: string
+}
+
+/**
+ * One performance inside a run. Mirrors `performance_nights` (migration 010).
+ * Date and time are venue-local — the house's own clock.
+ */
+export interface PerformanceNight {
+  performance_id: string
+  /** Venue-local date, YYYY-MM-DD. */
+  date: string
+  /** Venue-local curtain time, HH:MM (24h). Null when the house has not published it. */
+  start_time?: string | null
+  status: NightStatus
+  /** Only when it differs from the run's venue. */
+  venue?: string | null
+  ticket_url?: string | null
+  /** Principal cast; empty = not announced yet (never "no cast"). */
+  cast?: CastCredit[]
+  cast_announced_on?: string | null
+  note?: string | null
+  source_url?: string | null
+  last_verified?: string | null
 }
 
 /** A performance joined with its company — what most UI surfaces consume. */

@@ -19,6 +19,7 @@
  */
 import { config } from 'dotenv'
 import { getWriter } from './state'
+import { rejectNightsFor } from '../../src/lib/night-review'
 import { isExcludedForCompany } from './filters'
 import { findDuplicates, findMisfiled, isAwayVenue } from '../../src/lib/ingest-filters'
 
@@ -116,6 +117,7 @@ async function main(): Promise<void> {
       process.exit(1)
     }
   }
+  await rejectNightsFor(client, ids) // staged (pending) nights of a hidden run go with it
   console.log(`🚫 Hid ${ids.length} row(s). They no longer appear on the live site.`)
   console.log('   Redeploy or wait for the next revalidate (≤1h) to see the change.')
 }

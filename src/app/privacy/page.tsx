@@ -16,6 +16,7 @@ export const metadata: Metadata = {
  *   • maps          → Google Maps when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is set,
  *                     otherwise Leaflet/CARTO tiles
  *   • unsubscribe   → /unsubscribe with a per-subscriber token
+ *   • affiliate     → Travelpayouts site script (TP_DRIVE_SRC in src/lib/affiliate.ts)
  * Anything not in that list is deliberately NOT claimed.
  */
 export default function PrivacyPage() {
@@ -24,7 +25,7 @@ export default function PrivacyPage() {
       eyebrow="Privacy"
       title="What we collect"
       lede="première is a small, independent project. We collect as little as we can, and we would rather tell you plainly than bury it."
-      updated="30 July 2026"
+      updated="4 December 2026"
     >
       <LegalSection title="Who runs this site">
         <p>
@@ -68,6 +69,13 @@ export default function PrivacyPage() {
           or by open map tiles, depending on configuration. When Google Maps is
           used, your browser contacts Google directly and Google&rsquo;s own
           privacy terms apply to that request.
+        </p>
+        <p>
+          <strong>Travelpayouts</strong>, the affiliate network behind some of
+          our travel links, loads a small script on our pages so that bookings
+          made through those links can be attributed to us. When it loads, your
+          browser contacts Travelpayouts directly and their privacy terms apply
+          to that request.
         </p>
         <p>
           <strong>Links out.</strong> Booking links take you to the theatre or

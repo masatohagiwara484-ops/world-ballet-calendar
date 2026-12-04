@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import Script from 'next/script'
 import { Inter, Bodoni_Moda } from 'next/font/google'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
 import NewsletterPopup from '@/components/audience/NewsletterPopup'
 import { SITE_URL, SITE_NAME } from '@/lib/site'
+import { TP_DRIVE_SRC } from '@/lib/affiliate'
 import './globals.css'
 
 // Body / UI — Inter
@@ -96,6 +98,8 @@ export default function RootLayout({
         {children}
         <Footer />
         <NewsletterPopup />
+        {/* Travelpayouts Drive — affiliate network site script (see TP_DRIVE_SRC). */}
+        {TP_DRIVE_SRC && <Script src={TP_DRIVE_SRC} strategy="afterInteractive" data-cmp-ab="2" />}
       </body>
     </html>
   )

@@ -19,6 +19,7 @@ import type {
 } from './types'
 import { buildGraph, buildGraphAsync, type Graph, type GraphPerformance } from './graph'
 import { toEur } from './normalize'
+import { playsIn } from './nights'
 
 const DEFAULT_PAGE_SIZE = 24
 
@@ -73,9 +74,11 @@ function applyFilters(
   }
   if (!skip.has('work_slug') && f.work_slug && perf.work_slug !== f.work_slug) return false
 
-  // Date overlap: run intersects [start_date, end_date].
-  if (!skip.has('start_date') && f.start_date && perf.end_date < f.start_date) return false
-  if (!skip.has('end_date') && f.end_date && perf.start_date > f.end_date) return false
+  // On stage in [start_date, end_date]: a real night when the nights are
+  // published, else the run's span (src/lib/nights.ts playsIn).
+  const from = !skip.has('start_date') ? f.start_date : undefined
+  const to = !skip.has('end_date') ? f.end_date : undefined
+  if ((from || to) && !playsIn(perf, from, to)) return false
 
   // Price band (compared in EUR). A run with no parsed price passes only when
   // no price filter is set, so price filtering never hides priced results.
@@ -220,6 +223,7 @@ function toResultItem(p: GraphPerformance): SearchResultItem {
     price_range: p.price_range,
     is_featured: p.is_featured,
     company: p.company,
+    nights: p.nights,
     work_slug: p.work_slug,
     credits: p.credits,
     price: p.price,

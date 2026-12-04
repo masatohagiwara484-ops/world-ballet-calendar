@@ -80,6 +80,10 @@ const RowSchema = z.object({
   // The booking/tickets/event URL for this performance, when the page links it.
   // Surfaced to the model as "(link: …)" inline next to each listing.
   ticket_url: z.string().optional(),
+  // Per-night detail — only on a row that is ONE dated performance.
+  start_time: z.string().optional(),
+  night_status: z.string().optional(),
+  cast: z.array(z.object({ role: z.string().optional(), name: z.string() })).optional(),
 })
 const ResultSchema = z.object({ performances: z.array(RowSchema) })
 
@@ -97,6 +101,8 @@ const SYSTEM = [
   'When a single date is shown, set start_date to it and leave end_date empty.',
   'If a performance links to its booking / tickets / event page, set ticket_url to that absolute URL — it appears in the text as "(link: https://…)" right after the title.',
   'Set venue to the theatre / hall name when it is shown.',
+  'NIGHTS: when a row is ONE individual performance (a single date), also set start_time to its curtain time exactly as printed (e.g. "19:30", "7.30pm"), night_status when the page marks that night (e.g. "sold out", "cancelled", "cast change"), and cast to the principal roles announced for THAT night as [{ "role": "Odette/Odile", "name": "…" }] — names copied verbatim, principal roles only (at most 8). A matinée and an evening on the same date are TWO objects.',
+  'Never guess a curtain time or a cast: if the page does not print it for that night, omit the field. A cast listed for the whole run (not per night) is NOT a per-night cast — omit it.',
   'Do not invent performances, dates, composers, venues, prices, or links. Omit any field you cannot find on the page.',
   'evidence: copy, character for character, the shortest stretch of the page text that shows this row\'s title and its date(s) as written. Never paraphrase or translate it.',
   'Only return staged ballet or opera performances by the company named in the request. Leave out visiting / guest companies, talks, introductions, open classes or trainings, open studios, workshops, tours, exhibitions, screenings, recitals and concerts that are not a staged ballet or opera.',
@@ -550,7 +556,8 @@ export async function extractFromText(
   const seen = new Set<string>()
   const deduped: RawPerformance[] = []
   for (const r of all) {
-    const key = `${r.title.trim().toLowerCase()}|${(r.start_date ?? '').trim()}`
+    // Curtain time is part of the key: a matinée and an evening are two nights.
+    const key = `${r.title.trim().toLowerCase()}|${(r.start_date ?? '').trim()}|${(r.start_time ?? '').trim()}`
     if (seen.has(key)) continue
     seen.add(key)
     deduped.push(r)

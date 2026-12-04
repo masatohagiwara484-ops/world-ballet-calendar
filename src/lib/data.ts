@@ -20,12 +20,15 @@
 import type {
   Company,
   Performance,
+  PerformanceNight,
   PerformanceQuery,
   PerformanceWithCompany,
 } from './types'
 import { companies as staticCompanies } from '@/data/companies'
 import { performances as staticPerformances } from '@/data/performances'
+import { performanceNights as staticNights } from '@/data/performance-nights'
 import { getSupabaseClient } from './supabase'
+import { playsIn } from './nights'
 
 const QUERY_TIMEOUT_MS = 3000
 
@@ -72,6 +75,25 @@ function activeClient() {
   return getSupabaseClient()
 }
 
+/**
+ * Whether Supabase has the performance_nights table (migration 010). Until it
+ * is applied, embedding nights would fail the whole performances query, so on
+ * the first such error we stop asking for them — runs then read as "nights to
+ * be confirmed", which is the honest state anyway.
+ */
+let nightsEmbed = true
+
+const NIGHT_FIELDS =
+  'performance_id, date, start_time, status, venue, ticket_url, cast:cast_members, cast_announced_on, note, source_url, last_verified'
+
+/** Sort a run's nights (date, then curtain) and normalise "19:30:00" → "19:30". */
+function tidyNights(nights: PerformanceNight[] | null | undefined): PerformanceNight[] | undefined {
+  if (!nights || nights.length === 0) return undefined
+  return nights
+    .map((n) => ({ ...n, start_time: n.start_time ? n.start_time.slice(0, 5) : null }))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.start_time ?? '').localeCompare(b.start_time ?? ''))
+}
+
 /* ------------------------------------------------------------------ */
 /* Static-dataset helpers (the guaranteed floor)                       */
 /* ------------------------------------------------------------------ */
@@ -88,6 +110,12 @@ function staticGetPerformances(
   query: PerformanceQuery
 ): PerformanceWithCompany[] {
   const byId = new Map(staticCompanies.map((c) => [c.id, c]))
+  const nightsById = new Map<string, PerformanceNight[]>()
+  for (const n of staticNights) {
+    const list = nightsById.get(n.performance_id)
+    if (list) list.push(n)
+    else nightsById.set(n.performance_id, [n])
+  }
   return staticPerformances
     .filter((p) => {
       if (query.company_slug && p.company_slug !== query.company_slug) return false
@@ -102,8 +130,9 @@ function staticGetPerformances(
       if (query.end_date && p.start_date > query.end_date) return false
       return true
     })
-    .map((p) => ({ ...p, company: byId.get(p.company_id)! }))
+    .map((p) => ({ ...p, nights: tidyNights(nightsById.get(p.id)), company: byId.get(p.company_id)! }))
     .filter((p) => p.company)
+    .filter((p) => inWindow(p, query))
     .sort((a, b) => a.start_date.localeCompare(b.start_date))
 }
 
@@ -162,46 +191,87 @@ export async function getPerformances(
   if (!client) return staticGetPerformances(query)
 
   try {
-    // Embed the related company so we can both filter by country and return
-    // the joined company object. `!inner` keeps it an inner join.
-    let builder = client
-      .from('performances')
-      .select('*, company:companies!inner(*)')
-      // Only owner-approved rows are ever public. Scraped rows land as
-      // 'pending' and must be approved (via Telegram) before they appear.
-      // Seed rows default to 'published' (migration 002), so this is a no-op
-      // for the curated dataset.
-      .eq('review_status', 'published')
-
-    if (query.company_slug) {
-      builder = builder.eq('company.slug', query.company_slug)
+    return await queryPerformances(client, query, nightsEmbed)
+  } catch (err) {
+    // Migration 010 not applied yet: retry once without nights, and stop asking.
+    if (nightsEmbed && isNightsSchemaError(err)) {
+      nightsEmbed = false
+      try {
+        return await queryPerformances(client, query, false)
+      } catch {
+        /* fall through to the static floor */
+      }
     }
-    if (query.kind) builder = builder.eq('kind', query.kind)
-    if (query.featured_only) builder = builder.eq('is_featured', true)
-    if (query.country) builder = builder.eq('company.country', query.country)
-    // Overlap: run.end_date >= start AND run.start_date <= end
-    if (query.start_date) builder = builder.gte('end_date', query.start_date)
-    if (query.end_date) builder = builder.lte('start_date', query.end_date)
-
-    const { data, error } = await withTimeout(
-      builder.order('start_date', { ascending: true }),
-      QUERY_TIMEOUT_MS
-    )
-    if (error) throw error
-    supabaseReachable = true
-    if (!data) return staticGetPerformances(query)
-
-    // Normalize the embedded company key and shape.
-    type Row = Performance & { company: Company | Company[] }
-    return (data as Row[]).map((row) => {
-      const company = Array.isArray(row.company) ? row.company[0] : row.company
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { company: _omitted, ...perf } = row
-      return { ...perf, company } as PerformanceWithCompany
-    })
-      .filter((p) => p.company)
-  } catch {
     markUnreachable()
     return staticGetPerformances(query)
   }
+}
+
+/** Missing table/relationship/column/grant for performance_nights (migration 010 not applied). */
+function isNightsSchemaError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code
+  const text = errorText(err)
+  return /performance_nights|cast_members/i.test(text) || (!!code && ['PGRST200', '42P01'].includes(code) && /night/i.test(text))
+}
+
+function errorText(err: unknown): string {
+  if (!err || typeof err !== 'object') return String(err)
+  const e = err as { message?: string; details?: string; hint?: string }
+  return [e.message, e.details, e.hint].filter(Boolean).join(' ')
+}
+
+async function queryPerformances(
+  client: NonNullable<ReturnType<typeof activeClient>>,
+  query: PerformanceQuery,
+  withNights: boolean
+): Promise<PerformanceWithCompany[]> {
+  // Embed the related company so we can both filter by country and return
+  // the joined company object. `!inner` keeps it an inner join. Published
+  // nights ride along (RLS only exposes approved ones).
+  let builder = client
+    .from('performances')
+    .select(withNights ? `*, company:companies!inner(*), nights:performance_nights(${NIGHT_FIELDS})` : '*, company:companies!inner(*)')
+    // Only owner-approved rows are ever public. Scraped rows land as
+    // 'pending' and must be approved (via Telegram) before they appear.
+    // Seed rows default to 'published' (migration 002), so this is a no-op
+    // for the curated dataset.
+    .eq('review_status', 'published')
+
+  if (query.company_slug) {
+    builder = builder.eq('company.slug', query.company_slug)
+  }
+  if (query.kind) builder = builder.eq('kind', query.kind)
+  if (query.featured_only) builder = builder.eq('is_featured', true)
+  if (query.country) builder = builder.eq('company.country', query.country)
+  // Overlap: run.end_date >= start AND run.start_date <= end
+  if (query.start_date) builder = builder.gte('end_date', query.start_date)
+  if (query.end_date) builder = builder.lte('start_date', query.end_date)
+
+  const { data, error } = await withTimeout(
+    builder.order('start_date', { ascending: true }),
+    QUERY_TIMEOUT_MS
+  )
+  if (error) throw error
+  supabaseReachable = true
+  if (!data) return staticGetPerformances(query)
+
+  // Normalize the embedded company key and shape.
+  type Row = Performance & { company: Company | Company[]; nights?: PerformanceNight[] | null }
+  return (data as unknown as Row[]).map((row) => {
+    const company = Array.isArray(row.company) ? row.company[0] : row.company
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { company: _omitted, nights, ...perf } = row
+    return { ...perf, nights: tidyNights(nights), company } as PerformanceWithCompany
+  })
+    .filter((p) => p.company)
+    .filter((p) => inWindow(p, query))
+}
+
+/**
+ * A date window means "on stage in it": a run whose nights are published must
+ * have a real night inside the window, not just a span that overlaps it.
+ */
+function inWindow(p: PerformanceWithCompany, q: PerformanceQuery): boolean {
+  if (!q.start_date && !q.end_date) return true
+  return playsIn(p, q.start_date, q.end_date)
 }

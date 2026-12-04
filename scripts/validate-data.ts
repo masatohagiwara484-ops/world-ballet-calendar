@@ -12,6 +12,8 @@ import { z } from 'zod'
 import { companies } from '../src/data/companies'
 import { performances } from '../src/data/performances'
 import { mediaSources, MEDIA_REGIONS } from '../src/data/media-sources'
+import { performanceNights } from '../src/data/performance-nights'
+import { timezoneOf } from '../src/lib/geo'
 
 /* ------------------------------------------------------------------ */
 /* Zod schemas (mirror src/lib/types.ts)                               */
@@ -213,6 +215,30 @@ const overlapping = performances.filter(
   (p) => p.end_date >= WINDOW_START && p.start_date <= WINDOW_END
 )
 
+// Performance nights (docs/features/performance-nights-spec.md): every night
+// belongs to a known run, sits inside it, has a real date and a sane curtain
+// time, and is not listed twice. Every house resolves a timezone, since night
+// times are venue-local.
+for (const c of companies) {
+  check(!!timezoneOf(c.city, c.country_code), `company ${c.slug}: no timezone for ${c.city} (${c.country_code}) — add it to src/lib/geo.ts`)
+}
+const perfById = new Map(performances.map((p) => [p.id, p]))
+const nightKeys = new Set<string>()
+for (const n of performanceNights) {
+  const run = perfById.get(n.performance_id)
+  const where = `night ${n.performance_id} ${n.date}${n.start_time ? ' ' + n.start_time : ''}`
+  check(!!run, `${where}: unknown performance_id`)
+  check(isoDate.safeParse(n.date).success, `${where}: date must be YYYY-MM-DD`)
+  check(!n.start_time || /^([01]\d|2[0-3]):[0-5]\d$/.test(n.start_time), `${where}: start_time must be HH:MM (24h)`)
+  check(!n.start_time || (n.start_time >= '10:00' && n.start_time <= '23:30'), `${where}: implausible curtain time`)
+  check(['scheduled', 'sold_out', 'cancelled', 'changed'].includes(n.status), `${where}: unknown status ${n.status}`)
+  if (run) check(n.date >= run.start_date && n.date <= run.end_date, `${where}: outside its run ${run.start_date}..${run.end_date}`)
+  for (const c of n.cast ?? []) check(c.name.trim().length > 0, `${where}: empty cast name`)
+  const key = `${n.performance_id}|${n.date}|${n.start_time ?? ''}`
+  check(!nightKeys.has(key), `${where}: listed twice`)
+  nightKeys.add(key)
+}
+
 /* ------------------------------------------------------------------ */
 /* Report                                                              */
 /* ------------------------------------------------------------------ */
@@ -236,6 +262,7 @@ console.log(`    featured:           ${featuredCount}`)
 console.log(`  overlapping summer:   ${overlapping.length} (window ${WINDOW_START}..${WINDOW_END})`)
 console.log(`  unique company ids:   ${companyIds.size}`)
 console.log(`  unique performance ids: ${perfIds.size}`)
+console.log(`  performance nights:   ${performanceNights.length} (runs with nights: ${new Set(performanceNights.map((n) => n.performance_id)).size})`)
 const verifyMedia = mediaSources.filter((m) => m.status === 'verify')
 console.log(`  media sources:        ${mediaSources.length}`)
 console.log(`    verify (confirm URL): ${verifyMedia.length}${verifyMedia.length ? ' — ' + verifyMedia.map((m) => m.id).join(', ') : ''}`)

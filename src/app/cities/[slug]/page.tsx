@@ -96,7 +96,7 @@ export default async function CityPage({ params, searchParams }: Props) {
     const out = addDaysISO(checkIn, key === 'weekend' ? 2 : 3)
     stay = { startDate: checkIn, endDate: out < latestOut ? out : latestOut }
   }
-  const ctx = cityTripContext(city, stay)
+  const ctx = { ...cityTripContext(city, stay), placement: 'city' }
   const bundle = tripBundle(ctx)
   const stayLabel = stay ? formatRange(stay.startDate, addDaysISO(stay.endDate, -1)) : null
   const houses = city.companies.map((c) => c.name)
@@ -229,7 +229,7 @@ export default async function CityPage({ params, searchParams }: Props) {
           <p className="text-xs text-ivory/70">Hotels near the house</p>
         </div>
         <a
-          href={hotelsUrl(ctx)}
+          href={hotelsUrl({ ...ctx, placement: 'city-bar' })}
           target="_blank"
           rel="noopener noreferrer sponsored"
           className="h-12 px-5 inline-flex items-center rounded-full bg-gold text-stage font-semibold"
