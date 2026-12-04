@@ -60,6 +60,11 @@ const NON_SHOW_EVENT =
 const NOT_AT_HOME_OR_NOT_A_SHOW =
   /live at lunch|nightcap|dance[- ]?alongs?|^\s*sensory-friendly performance\s*$|international tour\b|\bon tour\b|tanz(tanz)+|\bstudio company at\b|^\s*abt ?kids\s*$|^\s*abt for all\s*$/i
 
+// Sixth pass 2026-12-04, from the published set: introductory matinees
+// ("Matinee zu …"), the Vienna State Opera's children's building tour
+// ("Geheimmission Zauberflöte"), and NNTT regional tour stops ("…兵庫公演").
+const NOT_A_SHOW_OR_REGIONAL = /^\s*matinee zu\b|geheimmission|兵庫公演|地方公演|巡回公演/i
+
 /** Ballet / shared RBO events that must not appear under the Royal Opera. */
 export const ROYAL_OPERA_BALLET_TITLE =
   /next generation festival|live at lunch|marianela|carlos acosta/i
@@ -70,7 +75,8 @@ export function isNonPerformance(title: string): boolean {
     NON_PERFORMANCE_TITLE.test(title) ||
     NON_VIEWABLE_TITLE.test(title) ||
     NON_SHOW_EVENT.test(title) ||
-    NOT_AT_HOME_OR_NOT_A_SHOW.test(title)
+    NOT_AT_HOME_OR_NOT_A_SHOW.test(title) ||
+    NOT_A_SHOW_OR_REGIONAL.test(title)
   )
 }
 
@@ -150,6 +156,37 @@ export function findDuplicates<T extends DupRow>(candidates: T[], others: DupRow
     }
   }
   return [...out]
+}
+
+/**
+ * A ballet company and the opera company sharing its house. The house's listing
+ * can put an opera under the ballet company too (2026-12-04: twelve Paris operas
+ * under paris-opera-ballet, several with another production's dates). A ballet
+ * row whose work also exists under the sibling opera company is misfiled.
+ */
+const OPERA_SIBLING: Record<string, string> = {
+  'paris-opera-ballet': 'opera-national-de-paris',
+  'royal-ballet': 'royal-opera',
+  'wiener-staatsballett': 'wiener-staatsoper',
+}
+
+interface CompanyRow {
+  id: string
+  company_slug: string
+  title: string
+}
+
+/** Ids of ballet-company rows whose title is an opera of the sibling opera company. */
+export function findMisfiled(rows: CompanyRow[]): string[] {
+  const out: string[] = []
+  for (const r of rows) {
+    const sibling = OPERA_SIBLING[r.company_slug]
+    if (!sibling) continue
+    const k = dupKey(r.title)
+    if (k.length < 4) continue
+    if (rows.some((o) => o.company_slug === sibling && dupKey(o.title) === k)) out.push(r.id)
+  }
+  return out
 }
 
 /** True when a row should be dropped from the given company (editorial rules). */

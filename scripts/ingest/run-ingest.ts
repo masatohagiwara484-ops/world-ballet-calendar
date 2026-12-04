@@ -33,7 +33,7 @@ import { extractFeed, type FeedKind } from './extract-feed'
 import { extractWpCalendar } from './extract-wp-calendar'
 import { extractJsonApi, type JsonApiConfig } from './extract-json-api'
 import { isExcludedForCompany, ROYAL_OPERA_BALLET_TITLE } from './filters'
-import { findDuplicates, isAwayVenue } from '../../src/lib/ingest-filters'
+import { findDuplicates, findMisfiled, isAwayVenue } from '../../src/lib/ingest-filters'
 import { extractWithLlm, foldText, isGrounded, LLM_CONFIDENCE, type LlmOutcome } from './extract-llm'
 import { renderPage, renderPages } from './fetch-browser'
 import {
@@ -1281,7 +1281,12 @@ function selftest(): void {
     !isExcludedForCompany('x', 'Relaxed Performance: The Nutcracker') &&
     !isExcludedForCompany('royal-ballet', 'Royal Ballet Gala with guest artists') &&
     !isExcludedForCompany('x', 'Schwanensee – mit Einführung') &&
-    isExcludedForCompany('x', 'Werkeinführung')
+    isExcludedForCompany('x', 'Werkeinführung') &&
+    isExcludedForCompany('x', 'Matinee zu Damnation de Faust') &&
+    isExcludedForCompany('x', 'Geheimmission Zauberflöte') &&
+    isExcludedForCompany('x', '『ジゼル』兵庫公演') &&
+    !isExcludedForCompany('x', 'Ballet Matinee of the John Cranko School') &&
+    !isExcludedForCompany('x', 'Die Zauberflöte')
   console.log(filterOk ? '  ✓ junk events and visiting companies are filtered, shows kept' : '  ✗ editorial filter FAILED')
 
   // A run in progress whose listing drops past nights is NOT a date change,
@@ -1309,7 +1314,29 @@ function selftest(): void {
   const monthOk = mu.join(' ') === 'https://h/cal/2026-11/ https://h/cal/2026-12/ https://h/cal/2027-01/'
   console.log(monthOk ? '  ✓ month-URL template expands across the year boundary' : `  ✗ month-URL expansion FAILED (${mu.join(' ')})`)
 
-  if (!ok || !guardOk || !driftOk || !goneOk || !groundOk || !filterOk || !monthOk || !driftRunOk) process.exit(1)
+  // Tour stops, duplicates of the same run, and operas filed under the ballet
+  // company of the same house are dropped; the real home runs are kept.
+  const d = (id: string, title: string, a: string, b: string) => ({ id, title, start_date: a, end_date: b })
+  const dupOut = findDuplicates([
+    d('n1', 'The Nutcracker', '2027-01-16', '2027-01-25'),
+    d('n2', 'Nutcracker', '2027-01-24', '2027-01-25'),
+    d('l1', '2 Chapters Love', '2027-01-22', '2027-02-04'),
+    d('l2', '2 Chapters Love', '2027-05-14', '2027-05-23'),
+  ])
+  const misOut = findMisfiled([
+    { id: 'o', company_slug: 'opera-national-de-paris', title: 'Il Trovatore' },
+    { id: 'b1', company_slug: 'paris-opera-ballet', title: 'Il Trovatore' },
+    { id: 'b2', company_slug: 'paris-opera-ballet', title: 'Giselle' },
+  ])
+  const placeOk =
+    dupOut.join() === 'n2' &&
+    misOut.join() === 'b1' &&
+    isAwayVenue('american-ballet-theatre', 'Segerstrom Center for the Arts') &&
+    !isAwayVenue('american-ballet-theatre', 'David H. Koch Theater') &&
+    !isAwayVenue('american-ballet-theatre', null)
+  console.log(placeOk ? '  ✓ tour stops, duplicate runs and misfiled operas are dropped, home runs kept' : `  ✗ placement check FAILED (dup ${dupOut.join()}, misfiled ${misOut.join()})`)
+
+  if (!ok || !guardOk || !driftOk || !goneOk || !groundOk || !filterOk || !monthOk || !driftRunOk || !placeOk) process.exit(1)
 }
 
 const badge = (k?: string) =>
