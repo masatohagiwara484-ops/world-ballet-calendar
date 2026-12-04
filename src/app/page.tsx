@@ -158,7 +158,7 @@ export default async function HomePage() {
                   </span>
                 </Link>
                 <a
-                  href={hotelsUrl(cityTripContext(city))}
+                  href={hotelsUrl({ ...cityTripContext(city), placement: 'home-cities' })}
                   target="_blank"
                   rel="noopener noreferrer sponsored"
                   className="h-11 px-4 inline-flex items-center gap-1 rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep"

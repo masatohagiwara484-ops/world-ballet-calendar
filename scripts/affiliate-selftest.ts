@@ -1,0 +1,218 @@
+/**
+ * Offline self-check for src/lib/affiliate.ts — every partner link must work
+ * with NO ids (a plain, useful link) and earn once an id is set. The ids are
+ * read when the module loads, so the "with ids" half re-runs this file in a
+ * child process with fake ids in its environment.
+ * Run: npm run affiliate:selftest
+ */
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+
+const MODE = process.env.AFFILIATE_SELFTEST_MODE ?? 'bare'
+
+const ID_VARS = [
+  'NEXT_PUBLIC_BOOKING_AID',
+  'NEXT_PUBLIC_GYG_PARTNER_ID',
+  'NEXT_PUBLIC_TIQETS_PARTNER',
+  'NEXT_PUBLIC_TRAINLINE_PID',
+  'NEXT_PUBLIC_WELCOME_PICKUPS_REF',
+  'NEXT_PUBLIC_AIRALO_REF',
+  'NEXT_PUBLIC_TP_MARKER',
+  'NEXT_PUBLIC_TP_TRS',
+  'NEXT_PUBLIC_TP_P_BOOKING',
+  'NEXT_PUBLIC_TP_P_GYG',
+  'NEXT_PUBLIC_TP_P_TIQETS',
+  'NEXT_PUBLIC_TP_P_TRAINLINE',
+  'NEXT_PUBLIC_TP_P_WELCOME_PICKUPS',
+  'NEXT_PUBLIC_TP_P_AIRALO',
+  'NEXT_PUBLIC_TP_CAMPAIGN_TIQETS',
+]
+
+async function main() {
+  const a = await import('../src/lib/affiliate')
+  const vienna = {
+    city: 'Vienna',
+    country: 'Austria',
+    lat: 48.2,
+    lng: 16.37,
+    startDate: '2026-12-18',
+    endDate: '2026-12-20',
+    placement: 'perf-desk',
+  }
+  const url = (s: string) => new URL(s)
+  const all = (ctx: typeof vienna) => [
+    a.hotelsUrl(ctx),
+    a.experiencesUrl(ctx),
+    a.attractionsUrl(ctx),
+    a.flightsUrl(ctx),
+    a.trainsUrl(ctx),
+    a.transfersUrl(ctx),
+    a.esimUrl(ctx),
+  ]
+
+  if (MODE === 'bare') {
+    // 1. No ids at all → plain partner URLs, no tracking params, nothing broken.
+    const h = url(a.hotelsUrl(vienna))
+    assert.equal(h.hostname, 'www.booking.com')
+    assert.equal(h.searchParams.get('checkin'), '2026-12-18')
+    assert.equal(h.searchParams.get('checkout'), '2026-12-20')
+    assert.equal(h.searchParams.get('aid'), null)
+    assert.equal(h.searchParams.get('label'), null, 'no label without an aid')
+    // checkout never on or before checkin
+    const same = url(a.hotelsUrl({ ...vienna, endDate: '2026-12-18' }))
+    assert.equal(same.searchParams.get('checkout'), '2026-12-19')
+    const undated = url(a.hotelsUrl({ city: 'Paris', country: 'France' }))
+    assert.equal(undated.searchParams.get('checkin'), null)
+
+    // GYG keeps its built-in production id even with no env.
+    const g = url(a.experiencesUrl(vienna))
+    assert.equal(g.searchParams.get('partner_id'), 'UCDLK80')
+    assert.equal(g.searchParams.get('cmp'), 'perf-desk')
+
+    assert.equal(url(a.attractionsUrl(vienna)).searchParams.get('partner'), null)
+    assert.equal(a.transfersUrl(vienna), 'https://www.welcomepickups.com/')
+
+    // Trains: a route page only with an origin, both ends Trainline countries.
+    assert.equal(a.trainsUrl(vienna), 'https://www.thetrainline.com/')
+    assert.equal(
+      a.trainsUrl({ city: 'Budapest', country: 'Hungary', fromCity: 'Vienna', fromCountry: 'Austria' }),
+      'https://www.thetrainline.com/en/train-times/vienna-to-budapest'
+    )
+    assert.equal(
+      a.trainsUrl({ city: 'Saint Petersburg', country: 'Russia', fromCity: 'Moscow', fromCountry: 'Russia' }),
+      'https://www.thetrainline.com/'
+    )
+
+    // Flights: origin and dates carried; a one-way leg has no return.
+    const f = decodeURIComponent(a.flightsUrl({ city: 'Budapest', country: 'Hungary', fromCity: 'Vienna', startDate: '2026-12-20' }))
+    assert.ok(f.includes('flights from Vienna to Budapest on 2026-12-20'), f)
+    assert.ok(!f.includes('through'), f)
+    assert.ok(decodeURIComponent(a.flightsUrl(vienna)).includes('on 2026-12-18 through 2026-12-20'))
+
+    // eSIM: country page for covered countries, home page otherwise.
+    assert.equal(a.esimUrl(vienna), 'https://www.airalo.com/austria-esim')
+    assert.equal(a.esimUrl({ city: 'New York', country: 'United States' }), 'https://www.airalo.com/united-states-esim')
+    assert.equal(a.esimUrl({ city: 'Moscow', country: 'Russia' }), 'https://www.airalo.com/')
+
+    // Status board: only GYG earns.
+    assert.deepEqual(
+      Object.entries(a.PARTNER_STATUS).filter(([, v]) => v).map(([k]) => k),
+      ['getyourguide']
+    )
+
+    // Stay dating: next published night, not the run's first date.
+    const now = new Date('2026-12-12T12:00:00Z')
+    const run = {
+      start_date: '2026-12-05',
+      end_date: '2026-12-30',
+      nights: [
+        { performance_id: 'x', date: '2026-12-06', status: 'scheduled' as const },
+        { performance_id: 'x', date: '2026-12-14', status: 'cancelled' as const },
+        { performance_id: 'x', date: '2026-12-17', start_time: '19:30', status: 'scheduled' as const },
+      ],
+    }
+    assert.deepEqual(a.performanceStay(run, 'Europe/Vienna', now), { startDate: '2026-12-17', endDate: '2026-12-19' })
+    // No nights published: the run's start, or today at the venue once begun.
+    assert.deepEqual(a.performanceStay({ start_date: '2026-12-20', end_date: '2026-12-30' }, 'Europe/Vienna', now), {
+      startDate: '2026-12-20',
+      endDate: '2026-12-22',
+    })
+    assert.deepEqual(a.performanceStay({ start_date: '2026-12-01', end_date: '2026-12-30' }, 'Europe/Vienna', now), {
+      startDate: '2026-12-12',
+      endDate: '2026-12-14',
+    })
+    // Venue-local "today": 23:30 UTC on the 12th is already the 13th in Tokyo.
+    assert.equal(
+      a.performanceStay({ start_date: '2026-12-01', end_date: '2026-12-30' }, 'Asia/Tokyo', new Date('2026-12-12T23:30:00Z')).startDate,
+      '2026-12-13'
+    )
+
+    // Every link is https and parses.
+    for (const s of all(vienna)) assert.equal(url(s).protocol, 'https:')
+
+    // 2. The "with ids" half, in a child process.
+    for (const mode of ['direct', 'network']) {
+      execFileSync(process.execPath, [...process.execArgv, process.argv[1]], {
+        stdio: 'inherit',
+        env: { ...cleanEnv(), AFFILIATE_SELFTEST_MODE: mode, ...(mode === 'direct' ? DIRECT : NETWORK) },
+      })
+    }
+    console.log('affiliate selftest: ok (no ids · direct ids · Travelpayouts)')
+    return
+  }
+
+  if (MODE === 'direct') {
+    const h = url(a.hotelsUrl(vienna))
+    assert.equal(h.hostname, 'www.booking.com', 'a direct id is never wrapped')
+    assert.equal(h.searchParams.get('aid'), '111')
+    assert.equal(h.searchParams.get('label'), 'perf-desk')
+    assert.equal(url(a.attractionsUrl(vienna)).searchParams.get('partner'), 'tq')
+    assert.equal(url(a.transfersUrl(vienna)).searchParams.get('ref'), 'wp')
+    assert.equal(url(a.esimUrl(vienna)).searchParams.get('rc'), 'ar')
+    assert.equal(url(a.trainsUrl(vienna)).searchParams.get('partnerId'), 'tl')
+    assert.ok(Object.entries(a.PARTNER_STATUS).every(([k, v]) => v === (k !== 'flights')))
+    return
+  }
+
+  if (MODE === 'network') {
+    // Booking via Travelpayouts: the dated search survives inside `u`.
+    const h = url(a.hotelsUrl({ ...vienna, placement: 'perf desk/x' }))
+    assert.equal(h.origin + h.pathname, 'https://tp.media/r')
+    assert.equal(h.searchParams.get('marker'), '777')
+    assert.equal(h.searchParams.get('trs'), '42')
+    assert.equal(h.searchParams.get('p'), '4114')
+    assert.equal(h.searchParams.get('sub_id'), 'perf_desk_x', 'sub_id is sanitised')
+    const inner = url(h.searchParams.get('u')!)
+    assert.equal(inner.hostname, 'www.booking.com')
+    assert.equal(inner.searchParams.get('checkin'), '2026-12-18')
+    assert.equal(inner.searchParams.get('checkout'), '2026-12-20')
+    // campaign_id only where set
+    assert.equal(url(a.attractionsUrl(vienna)).searchParams.get('campaign_id'), '89')
+    assert.equal(h.searchParams.get('campaign_id'), null)
+    // GYG has its built-in direct id → stays direct, never double-tracked.
+    assert.equal(url(a.experiencesUrl(vienna)).hostname, 'www.getyourguide.com')
+    // Flights have no programme → untouched.
+    assert.equal(url(a.flightsUrl(vienna)).hostname, 'www.google.com')
+    // Brands with no p stay plain even with a marker.
+    assert.ok(Object.entries(a.PARTNER_STATUS).every(([k, v]) => v === (k !== 'flights')))
+    return
+  }
+  throw new Error(`unknown mode ${MODE}`)
+}
+
+const DIRECT = {
+  NEXT_PUBLIC_BOOKING_AID: '111',
+  NEXT_PUBLIC_TIQETS_PARTNER: 'tq',
+  NEXT_PUBLIC_TRAINLINE_PID: 'tl',
+  NEXT_PUBLIC_WELCOME_PICKUPS_REF: 'wp',
+  NEXT_PUBLIC_AIRALO_REF: 'ar',
+}
+const NETWORK = {
+  NEXT_PUBLIC_TP_MARKER: '777',
+  NEXT_PUBLIC_TP_TRS: '42',
+  NEXT_PUBLIC_TP_P_BOOKING: '4114',
+  NEXT_PUBLIC_TP_P_TIQETS: '2074',
+  NEXT_PUBLIC_TP_CAMPAIGN_TIQETS: '89',
+  NEXT_PUBLIC_TP_P_TRAINLINE: '1',
+  NEXT_PUBLIC_TP_P_WELCOME_PICKUPS: '2',
+  NEXT_PUBLIC_TP_P_AIRALO: '3',
+}
+
+function cleanEnv(): NodeJS.ProcessEnv {
+  const e = { ...process.env }
+  for (const k of ID_VARS) delete e[k]
+  return e
+}
+
+// The bare run must not inherit ids from the shell (e.g. a local .env).
+if (MODE === 'bare' && ID_VARS.some((k) => process.env[k])) {
+  execFileSync(process.execPath, [...process.execArgv, process.argv[1]], {
+    stdio: 'inherit',
+    env: { ...cleanEnv(), AFFILIATE_SELFTEST_MODE: 'bare' },
+  })
+} else {
+  main().catch((e) => {
+    console.error(e)
+    process.exit(1)
+  })
+}
