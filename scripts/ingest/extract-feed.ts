@@ -32,11 +32,20 @@ export function extractIcal(ics: string, companySlug: string): RawPerformance[] 
       title,
       start_date: start,
       end_date: icalDate(get('DTEND')) ?? start,
+      start_time: icalTime(get('DTSTART')),
       venue: get('LOCATION'),
       ticket_url: get('URL'),
     })
   }
   return out
+}
+
+/** iCal local time (YYYYMMDDThhmmss, no "Z") → "hh:mm". A UTC ("Z") time is not
+ *  the venue's clock, so it is left out rather than shown shifted. */
+function icalTime(v?: string): string | undefined {
+  if (!v || /Z$/i.test(v.trim())) return undefined
+  const m = v.match(/\d{8}T(\d{2})(\d{2})/)
+  return m ? `${m[1]}:${m[2]}` : undefined
 }
 
 /** iCal date (YYYYMMDD or YYYYMMDDThhmmssZ) → ISO YYYY-MM-DD. */
@@ -91,6 +100,9 @@ export function extractJsonLd(html: string, companySlug: string): RawPerformance
         title,
         start_date: start,
         end_date: isoFromLoose(typeof node.endDate === 'string' ? node.endDate : undefined) ?? start,
+        // "2026-12-12T19:30:00+01:00" → the normalizer keeps 19:30 (a "Z" time is dropped).
+        start_time: typeof node.startDate === 'string' && node.startDate.includes('T') ? node.startDate : undefined,
+        night_status: eventStatus(node.eventStatus),
         venue: typeof location?.name === 'string' ? location.name : undefined,
         ticket_url: typeof offers?.url === 'string' ? offers.url : undefined,
         price_range: typeof offers?.price === 'string' || typeof offers?.price === 'number' ? String(offers.price) : undefined,
@@ -98,6 +110,14 @@ export function extractJsonLd(html: string, companySlug: string): RawPerformance
     }
   })
   return out
+}
+
+/** schema.org eventStatus ("https://schema.org/EventCancelled") → a status word. */
+function eventStatus(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined
+  if (/cancel/i.test(v)) return 'cancelled'
+  if (/reschedul|postpon|movedonline/i.test(v)) return 'changed'
+  return undefined
 }
 
 /** Walk a JSON-LD value (object, array, or @graph) into a flat list of objects. */

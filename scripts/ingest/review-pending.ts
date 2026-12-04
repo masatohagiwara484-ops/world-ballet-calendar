@@ -29,24 +29,12 @@
 import { config } from 'dotenv'
 import { getWriter } from './state'
 import { partitionForPublish, describeHidden } from '../../src/lib/review-guard'
+import { describeNightPublish, publishNightsFor, rejectNightsFor } from '../../src/lib/night-review'
+import { withAwaitingNights, type PendingRow as SharedPendingRow } from '../../src/lib/pending-digest'
 
 config({ path: '.env.local' })
 
-interface PendingRow {
-  id: string
-  company_slug: string
-  title: string
-  kind: string
-  start_date: string
-  end_date: string | null
-  venue: string | null
-  price_range: string | null
-  ticket_url: string | null
-  affiliate_url: string | null
-  confidence: number | null
-  change_kind: string | null
-  source_url: string | null
-}
+type PendingRow = SharedPendingRow
 
 function parseArgs(argv: string[]) {
   return {
@@ -93,7 +81,9 @@ async function main(): Promise<void> {
     console.error('✗ query failed:', error.message)
     process.exit(1)
   }
-  const rows = (data ?? []) as PendingRow[]
+  // Runs already live whose NIGHTS await review (new nights, cast or time
+  // changes, nights gone from the page) join the list as 🌙 rows.
+  const rows = await withAwaitingNights(client, (data ?? []) as PendingRow[], slug ?? undefined)
 
   if (rows.length === 0) {
     const scope = [slug, fresh ? 'fresh' : stale ? 'stale' : ''].filter(Boolean).join(', ')
@@ -120,7 +110,7 @@ async function main(): Promise<void> {
     !e || e === s ? niceDate(s) : `${niceDate(s)} → ${niceDate(e)}`
   const glyph = (k: string): string => (k === 'ballet' ? '🩰' : k === 'opera' ? '🎭' : '🎟')
   const changeTag = (k: string | null): string =>
-    k === 'date-changed' ? '📅 date' : k === 'price-changed' ? '💷 price' : k === 'cancelled' ? '❌ cancel' : '➕ new'
+    k === 'date-changed' ? '📅 date' : k === 'price-changed' ? '💷 price' : k === 'cancelled' ? '❌ cancel' : k === 'nights' ? '🌙 nights' : '➕ new'
 
   // Run-wide summary first — the at-a-glance the aim asks for.
   const totals = new Map<string, number>()
@@ -148,6 +138,7 @@ async function main(): Promise<void> {
       const title = r.title.length > 48 ? `${r.title.slice(0, 47)}…` : r.title
       console.log(`   ${glyph(r.kind)} ${title.padEnd(49)} ${niceSpan(r.start_date, r.end_date)}`)
       if (flags) console.log(`      ${flags}`)
+      if (r.night_note) console.log(`      🌙 ${r.night_note}`)
     }
   }
   console.log('')
@@ -174,14 +165,17 @@ async function main(): Promise<void> {
       console.error('✗ reject failed:', e.message)
       process.exit(1)
     }
-    console.log(`🚫 Rejected ${ids.length} row(s).`)
+    await rejectNightsFor(client, ids)
+    console.log(`🚫 Rejected ${ids.length} row(s) and their pending nights.`)
     return
   }
 
   // publish — the guard decides what actually goes live. It lives in
   // src/lib/review-guard so the Telegram webhook applies the IDENTICAL rules:
   // cancellations, implausible dates and non-performance rows are hidden.
-  const { publishIds, hideIds, hidden } = partitionForPublish(rows)
+  // Only runs that are themselves pending are judged here; a 🌙 row is a LIVE
+  // run whose nights alone await review — the run itself must never be hidden.
+  const { publishIds, hideIds, hidden } = partitionForPublish(rows.filter((r) => r.change_kind !== 'nights'))
 
   for (const reason of ['implausible-date', 'non-performance', 'ended'] as const) {
     const group = hidden.filter((h) => h.reason === reason)
@@ -220,6 +214,10 @@ async function main(): Promise<void> {
   }
   const withheld = describeHidden(hidden)
   console.log(`✅ Published ${publishIds.length} row(s)${withheld ? `, withheld ${withheld}` : ''}.`)
+  // Nights of every run that is live now, through the shared night guard.
+  const nightResult = await publishNightsFor(client, ids)
+  const nightLine = describeNightPublish(nightResult)
+  if (nightLine) console.log(`🌙 Nights: ${nightLine}.`)
   console.log('   They appear on the live site at the next revalidate (≤1h) or after a redeploy.')
 }
 

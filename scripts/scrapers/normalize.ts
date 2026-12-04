@@ -13,7 +13,7 @@
  */
 import { z } from 'zod'
 import { parse as parseDate, isValid, format } from 'date-fns'
-import type { Performance } from '../../src/lib/types'
+import type { CastCredit, NightStatus, Performance, PerformanceNight } from '../../src/lib/types'
 import type { RawPerformance } from './types'
 
 /** Longest plausible single-production run (days). Beyond this, a row is almost
@@ -111,6 +111,61 @@ const MONTH_NAME_RE = new RegExp(
 /** Rewrite any non-English month name in a date string to its English form. */
 function anglicizeMonths(raw: string): string {
   return raw.replace(MONTH_NAME_RE, (m) => MONTH_NAME_MAP[m.toLowerCase()] ?? m)
+}
+
+/**
+ * Parse a published curtain time to HH:MM (24h), or null. Accepts "19:30",
+ * "19.30", "19h30", "19 Uhr", "7.30pm", "7:30 PM", "2pm" and an ISO datetime
+ * WITHOUT a UTC "Z" (a "Z" time is not the venue's local clock, so we refuse to
+ * guess rather than publish a shifted curtain).
+ */
+export function toTime(input: string | undefined | null): string | null {
+  if (!input) return null
+  const raw = input.trim().toLowerCase()
+  if (!raw) return null
+  const iso = raw.match(/^\d{4}-\d{2}-\d{2}[t ](\d{2}):(\d{2})/)
+  if (iso) {
+    if (/z$/.test(raw)) return null
+    return hhmm(parseInt(iso[1], 10), parseInt(iso[2], 10))
+  }
+  const m = raw.match(/(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|uhr)?/)
+  if (!m) return null
+  let h = parseInt(m[1], 10)
+  const min = m[2] ? parseInt(m[2], 10) : 0
+  const mer = m[3]?.replace(/\./g, '')
+  // A bare number with no separator or meridiem is not a time ("2026", "12").
+  if (!m[2] && !mer) return null
+  if (mer === 'pm' && h < 12) h += 12
+  if (mer === 'am' && h === 12) h = 0
+  return hhmm(h, min)
+}
+
+function hhmm(h: number, m: number): string | null {
+  if (!Number.isFinite(h) || !Number.isFinite(m) || h > 23 || m > 59) return null
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+/** Map a published night status to ours; anything unrecognised is "scheduled". */
+export function toNightStatus(input: string | undefined | null): NightStatus {
+  const s = (input ?? '').toLowerCase()
+  if (/cancel|annul|abgesagt|entfällt|中止/.test(s)) return 'cancelled'
+  if (/sold[\s-]*out|complet|ausverkauft|esaurito|agotad|uitverkocht|udsolgt|満席|完売/.test(s)) return 'sold_out'
+  if (/chang|replac|modif|geändert|変更/.test(s)) return 'changed'
+  return 'scheduled'
+}
+
+/** Keep only well-formed principal cast entries, verbatim, at most 12. */
+export function toCast(input: RawPerformance['cast']): CastCredit[] {
+  if (!Array.isArray(input)) return []
+  const out: CastCredit[] = []
+  for (const c of input) {
+    const name = typeof c?.name === 'string' ? c.name.replace(/\s+/g, ' ').trim() : ''
+    if (!name || name.length > 80) continue
+    const role = typeof c.role === 'string' ? c.role.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+    out.push(role ? { role, name } : { name })
+    if (out.length >= 12) break
+  }
+  return out
 }
 
 /** Parse a free-form date string to ISO (YYYY-MM-DD), or null if unparseable. */
@@ -267,7 +322,24 @@ export function normalizeOne(
       .join('; ')
     return { ok: false, reason }
   }
-  return { ok: true, value: result.data as Performance }
+  const value = result.data as Performance
+  // A row that is ONE performance carries that night. A range row ("12 Sep –
+  // 4 Oct") is a run, not a night, and gets none — the run then stays "nights
+  // to be confirmed" rather than pretending to know its nights.
+  if (start === end) {
+    const night: PerformanceNight = {
+      performance_id: value.id,
+      date: start,
+      start_time: toTime(raw.start_time),
+      status: toNightStatus(raw.night_status),
+      venue: value.venue ?? null,
+      ticket_url: value.ticket_url ?? null,
+      cast: toCast(raw.cast),
+      cast_announced_on: toIsoDate(raw.cast_announced_on) ?? null,
+    }
+    value.nights = [night]
+  }
+  return { ok: true, value }
 }
 
 /**

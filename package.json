@@ -21,6 +21,7 @@
     "review:pending": "npx tsx scripts/ingest/review-pending.ts",
     "review:telegram": "npx tsx scripts/ingest/review-telegram.ts",
     "audit:published": "npx tsx scripts/ingest/audit-published.ts",
+    "audit:nights": "npx tsx scripts/ingest/audit-nights.ts",
     "telegram:check": "npx tsx scripts/ingest/telegram-check.ts",
     "telegram:setwebhook": "npx tsx scripts/ingest/telegram-setwebhook.ts",
     "telegram:selftest": "npx tsx scripts/ingest/telegram-selftest.ts",

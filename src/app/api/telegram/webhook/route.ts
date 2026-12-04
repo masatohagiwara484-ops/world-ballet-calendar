@@ -32,7 +32,6 @@ import {
   sendNotice,
   DETAIL_PAGE_SIZE,
   type DetailRow,
-  type DigestLine,
 } from '@/lib/telegram'
 import { notifyFollowersOfBatch } from '@/lib/notify'
 import { isOwner } from '@/lib/telegram-auth'
@@ -42,8 +41,10 @@ import {
   companyName,
   fetchPending,
   pushPendingDigests,
+  toDigestLines,
   type PendingRow,
 } from '@/lib/pending-digest'
+import { describeAwaiting, describeNightPublish, publishNightsFor, rejectNightsFor, runsWithAwaitingNights } from '@/lib/night-review'
 
 export const dynamic = 'force-dynamic'
 /**
@@ -169,16 +170,21 @@ const toDetailRows = (rows: PendingRow[]): DetailRow[] =>
     change_kind: r.change_kind,
   }))
 
-const toDigestLines = (rows: PendingRow[]): DigestLine[] =>
-  rows.map((r) => ({
-    change_kind: r.change_kind ?? 'new',
-    title: r.title,
-    start_date: r.start_date,
-    end_date: r.end_date ?? r.start_date,
-    kind: r.kind,
-    price: r.price_range,
-    confidence: r.confidence,
-  }))
+/**
+ * Show what awaits review in each run's NIGHTS: a live run whose only change is
+ * in its nights reads as a 🌙 line ("3 nights to add") instead of its old kind.
+ */
+async function withNightNotes(client: SupabaseClient, rows: PendingRow[]): Promise<PendingRow[]> {
+  const awaiting = await runsWithAwaitingNights(client)
+  if (!rows.some((r) => awaiting.has(r.id))) return rows
+  const { data } = await client.from('performances').select('id, review_status').in('id', rows.map((r) => r.id))
+  const live = new Set(((data ?? []) as { id: string; review_status: string }[]).filter((d) => d.review_status === 'published').map((d) => d.id))
+  return rows.map((r) =>
+    awaiting.has(r.id)
+      ? { ...r, change_kind: live.has(r.id) ? 'nights' : r.change_kind, night_note: describeAwaiting(awaiting.get(r.id)!) }
+      : r
+  )
+}
 
 /** Handle a typed command in the bot DM (/pending, /start, /help). */
 async function handleCommand(
@@ -310,7 +316,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // --- Read-only views: Details / back to Summary. No DB writes, no decision. ---
   if (action === 'detail' || action === 'summary') {
-    const rows = await loadBatchRows(client, ids)
+    const rows = await withNightNotes(client, await loadBatchRows(client, ids))
     const name = companyName(batch.company_slug)
     const sourceUrl = rows.find((r) => r.source_url)?.source_url ?? undefined
 
@@ -376,25 +382,33 @@ export async function POST(req: NextRequest): Promise<Response> {
         .in('id', publishIds)
         .eq('review_status', 'pending')
     }
+    // Nights follow their runs through the shared night guard (night-review.ts):
+    // only runs that are live after this approval get their nights published.
+    const nightResult = await publishNightsFor(client, ids)
     await client.from('ingest_batches').update({ status: 'approved' }).eq('id', batchId)
     await adjustTrust(client, batch.company_slug, true)
     // Hidden rows need revalidation TOO: a confirmed cancellation was usually
     // published before, so its `/performances/<id>` page is live and ISR-cached.
     // Purge it, or a cancelled show stays readable for up to an hour.
-    await revalidateFor(client, batch.company_slug, [...publishIds, ...hideIds])
+    // ALL batch ids: a run whose only change was its nights (cast, a new time)
+    // is already live, and its page and the calendar must show the change now.
+    await revalidateFor(client, batch.company_slug, [...new Set([...ids, ...publishIds, ...hideIds])])
+    revalidatePath('/calendar')
     // Follower alerts — awaited (Vercel may freeze the function after the
     // response), but internally never-throwing, so approval can't break.
     await notifyFollowersOfBatch(client, batchId, batch.company_slug, publishIds)
     const withheld = describeHidden(hidden)
     resultText =
       `✅ *Approved* — ${publishIds.length} change${publishIds.length === 1 ? '' : 's'} now live.` +
-      (withheld ? `\n_Withheld: ${withheld}._` : '')
+      (withheld ? `\n_Withheld: ${withheld}._` : '') +
+      (describeNightPublish(nightResult) ? `\n🌙 ${describeNightPublish(nightResult)}` : '')
   } else if (action === 'reject') {
     await client
       .from('performances')
       .update({ review_status: 'rejected' })
       .in('id', ids)
       .eq('review_status', 'pending')
+    await rejectNightsFor(client, ids)
     await client.from('ingest_batches').update({ status: 'rejected' }).eq('id', batchId)
     await adjustTrust(client, batch.company_slug, false)
     resultText = `🚫 *Rejected* — ${ids.length} change${ids.length === 1 ? '' : 's'} discarded.`

@@ -1,6 +1,6 @@
 # Performance nights — spec & implementation plan / 公演回データ 仕様と実装計画
 
-Status: **Phase 0 shipped** (2026-12-03) — schema, types, data layer, `src/lib/nights.ts`, honesty labels. Phases 1–4 wait for data. Owner requirement (Q1): before
+Status: **Phase 0 shipped** (2026-12-03) — schema, types, data layer, `src/lib/nights.ts`, honesty labels. **Phase 1 built** (2026-12-04) — ingestion keeps nights, stages them for review, publishes only on approval (§5). Phases 2–4 next. Owner requirement (Q1): before
 launch, the site must stop implying that every night inside a run is a
 performance. Show every night — date, time and, where the house publishes it, the
 main cast — and keep the timeline, heatmap, openings, trips and the ICS feed in
@@ -137,6 +137,19 @@ create index on performance_nights (date);
 7. **Coverage audit.** `npm run audit:nights` prints, per house, how many
    upcoming runs have nights, times and cast — the launch gate below.
 
+**As built (2026-12-04).** Migration `012_night_changes.sql` (applied) adds
+`change_kind` (`new` | `changed` | `removed`) and `pending_change jsonb`. A change to
+a published night is staged in `pending_change` and the live row keeps showing
+until approval; a vanished future night is staged as `{status:'cancelled'}`; if
+> 50 % of a run's future nights vanish in one crawl they are held. Vanished
+*pending* nights are simply deleted. All of it lives in `src/lib/night-review.ts`
+(`planNightSync`, `guardNight`, `publishNightsFor`, `rejectNightsFor`), called by
+the crawl (`syncNights` in `scripts/ingest/state.ts`), Telegram, the terminal
+and auto-approve alike. Auto-approve only adds nights to brand-new runs. The
+first crawl after deploy needs `--force` (the page-hash cache skips unchanged
+pages). Self-test: `ingest:selftest` (collapse keeps nights) + `nights:selftest`
+(time/status/cast parsing, sync plan, guard, hash).
+
 The approval gate is unchanged: nights publish only after owner approval.
 Every approval path that publishes nights must `revalidatePath` the run's
 `/performances/[id]` and `/calendar`, so counts are never an hour stale.
@@ -179,7 +192,7 @@ Every view calls these instead of reading `start_date/end_date` directly:
 | Phase | Scope | Can start | Done when |
 |---|---|---|---|
 | 0 ✅ | Migration 010, types, `nights.ts`, data layer + empty static fallback, honesty labels on fallback runs | **Now** (no data needed) | Build green; every view shows "nights to be confirmed" for runs without nights; nothing else changes. |
-| 1 | Ingestion: keep nights, schemas, diff, guard rules, digest, self-test, `audit:nights` | Now (cloud) — live crawl on the owner's Mac | Self-test covers the 4 cases; a real crawl of one house writes pending nights; guard withholds the bad fixtures. |
+| 1 ✅ | Ingestion: keep nights, schemas, diff, guard rules, digest, self-test, `audit:nights` | Now (cloud) — live crawl on the owner's Mac | Self-test covers the 4 cases; a real crawl of one house writes pending nights; guard withholds the bad fixtures. |
 | 2 | Performance page: counts, nights list, cast, struck past nights, ended banner | After phase 0 (built against a fixture) | Fixture with past/today/future/cancelled/sold-out nights renders correctly at 390px and desktop; past nights not focusable. |
 | 3 | Sync: timeline ticks, heatmap counts, openings times, trips by night, ICS times, home/this week | After phase 0 | Same fixture produces matching counts in every view (one check script compares them). |
 | 4 | Ended + retention redirect + sitemap | After phase 2 | A run ended 10 days ago shows the banner; 61 days ago redirects. |

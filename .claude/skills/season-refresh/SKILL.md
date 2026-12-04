@@ -44,10 +44,15 @@ Note the counts — the report at the end is a before/after.
 ### 2. Crawl everything
 ```bash
 npm run ingest -- --all --live
+# first run after the per-night ingestion shipped (Phase 1): add --force once,
+# so unchanged pages are re-read and their nights get staged
 ```
 Each source is isolated; one failure never stops the run. From the output, sort
 every house into: **ok** (rows found) · **empty** (0 rows) · **blocked**
 (403/401/challenge) · **error**.
+
+After the crawl, `npm run audit:nights` shows per house how many upcoming runs
+now carry nights / times / cast — include it in the before/after report.
 
 ### 3. Repair the ones that failed — this is the step a script cannot do
 For each *empty / blocked / error* house, open its official site in Chrome and
