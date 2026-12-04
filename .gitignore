@@ -46,3 +46,6 @@ scripts/ingest/.reports/
 # Operator-saved HTML for the --local ingestion path (never commit raw pages)
 scripts/ingest/.local/*
 !scripts/ingest/.local/README.md
+
+# Weekly Instagram packs (npm run social:week) — generated, not source
+/social-posts/

@@ -12,7 +12,7 @@
  * domain switch — a silent split-brain across SEO and email.
  */
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://worldballetoperacalender.vercel.app'
+  process.env.NEXT_PUBLIC_SITE_URL || 'https://www.premierestages.com'
 ).replace(/\/+$/, '')
 
 /** Bare hostname, for the places that show the address as text (share cards). */

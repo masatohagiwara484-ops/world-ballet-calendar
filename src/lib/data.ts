@@ -60,6 +60,15 @@ function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
   })
 }
 
+/**
+ * True once Supabase has answered a query in this process and has not since
+ * failed. Lets offline tooling (scripts/social-week.ts) refuse to publish from
+ * the static floor. Additive — the frozen getters are unchanged.
+ */
+export function supabaseAnswered(): boolean {
+  return supabaseReachable === true
+}
+
 /** Mark Supabase unreachable for the rest of this process. */
 function markUnreachable(): null {
   supabaseReachable = false

@@ -11,7 +11,7 @@ const SITE = SITE_URL
 export const metadata: Metadata = {
   title: 'This Week on Stage',
   description:
-    'The ballet and opera performances on the world&rsquo;s great stages this week — curated by première. Share the week, plan the trip.',
+    'The ballet and opera performances on the world’s great stages this week — curated by première. Share the week, plan the trip.',
   alternates: { canonical: '/this-week' },
 }
 
