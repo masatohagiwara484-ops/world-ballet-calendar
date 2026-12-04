@@ -1,0 +1,139 @@
+/**
+ * Performance nights — the ONE place every view decides what is actually on
+ * stage on a given night (spec: docs/features/performance-nights-spec.md).
+ *
+ * A run (`start_date → end_date`) is not a show every night. When the house has
+ * published its nights (and the owner approved them), they arrive on
+ * `Performance.nights`; these helpers read them. When it has not, the run is a
+ * FALLBACK: views may still draw its span, but must label it "nights to be
+ * confirmed" and never present a date inside it as a confirmed performance.
+ *
+ * Pure and client-safe: no data-layer imports.
+ */
+import type { Performance, PerformanceNight } from './types'
+
+type WithNights = Pick<Performance, 'start_date' | 'end_date'> & { nights?: PerformanceNight[] }
+
+/** Copy for runs whose nights the house has not published to us yet. */
+export const NIGHTS_TBC = 'Nights to be confirmed'
+export const NIGHTS_TBC_LONG = 'Not every date in this run is a performance — check the box office for the exact nights.'
+
+const byWhen = (a: PerformanceNight, b: PerformanceNight) =>
+  a.date.localeCompare(b.date) || (a.start_time ?? '').localeCompare(b.start_time ?? '')
+
+/**
+ * Every published night of the run that still takes place (cancelled ones
+ * dropped), sorted. `null` = no nights published: a fallback run.
+ */
+export function nightsOf(p: WithNights): PerformanceNight[] | null {
+  if (!p.nights || p.nights.length === 0) return null
+  return p.nights.filter((n) => n.status !== 'cancelled').sort(byWhen)
+}
+
+/** True when the run's nights are published — the views can trust them. */
+export function hasConfirmedNights(p: WithNights): boolean {
+  return nightsOf(p) !== null
+}
+
+/** The venue's own date and time right now (YYYY-MM-DD, HH:MM). */
+export function venueNow(tz: string | undefined, now: Date = new Date()): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz ?? 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now)
+  const get = (t: string) => parts.find((x) => x.type === t)?.value ?? '00'
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
+}
+
+/**
+ * Has this night already started at the venue? A night with no published
+ * time stays "ahead" for its whole date — we never hide a night too early.
+ */
+export function isPastNight(n: PerformanceNight, tz: string | undefined, now: Date = new Date()): boolean {
+  const here = venueNow(tz, now)
+  if (n.date !== here.date) return n.date < here.date
+  return n.start_time ? n.start_time.slice(0, 5) <= here.time : false
+}
+
+export interface NightState {
+  /** Nights are published (false = fallback run). */
+  confirmed: boolean
+  /** Performances in the run (null when not confirmed). */
+  total: number | null
+  /** Performances still ahead (null when not confirmed). */
+  remaining: number | null
+  /** The next performance, when confirmed and one is ahead. */
+  next: PerformanceNight | null
+  upcoming: PerformanceNight[]
+  past: PerformanceNight[]
+  /** Every night is over (fallback: the run's end date has passed). */
+  ended: boolean
+  /** The house published nights and has cancelled every one of them. */
+  cancelled: boolean
+}
+
+export function nightState(p: WithNights, tz: string | undefined, now: Date = new Date()): NightState {
+  const nights = nightsOf(p)
+  if (!nights) {
+    const ended = p.end_date < venueNow(tz, now).date
+    return { confirmed: false, total: null, remaining: null, next: null, upcoming: [], past: [], ended, cancelled: false }
+  }
+  if (nights.length === 0) {
+    // Published, then every night cancelled — say so, never "0 performances".
+    return { confirmed: true, total: 0, remaining: 0, next: null, upcoming: [], past: [], ended: true, cancelled: true }
+  }
+  const past = nights.filter((n) => isPastNight(n, tz, now))
+  const upcoming = nights.filter((n) => !isPastNight(n, tz, now))
+  return {
+    confirmed: true,
+    total: nights.length,
+    remaining: upcoming.length,
+    next: upcoming[0] ?? null,
+    upcoming,
+    past,
+    ended: upcoming.length === 0,
+    cancelled: false,
+  }
+}
+
+/**
+ * Nights of the run on dates in [from, to) — half-open, like hotel nights.
+ * `null` = fallback run (no published nights; use the span, flagged).
+ */
+export function nightsIn(p: WithNights, from: string, to: string): PerformanceNight[] | null {
+  const nights = nightsOf(p)
+  if (!nights) return null
+  return nights.filter((n) => n.date >= from && n.date < to)
+}
+
+/**
+ * Is something on in [from, to)? For a confirmed run only a real night counts;
+ * a fallback run counts by span overlap and comes back `confirmed: false` so
+ * the view can rank and label it honestly.
+ */
+export function hasNightIn(p: WithNights, from: string, to: string): { hit: boolean; confirmed: boolean } {
+  const n = nightsIn(p, from, to)
+  if (n) return { hit: n.length > 0, confirmed: true }
+  return { hit: p.start_date < to && p.end_date >= from, confirmed: false }
+}
+
+/** "19:30" (or null) — times are always shown venue-local. */
+export function nightTime(n: PerformanceNight): string | null {
+  return n.start_time ? n.start_time.slice(0, 5) : null
+}
+
+/** Short label for a run in lists: "8 nights", "3 of 8 nights left", or the TBC copy. */
+export function nightsLabel(p: WithNights, tz: string | undefined, now: Date = new Date()): string {
+  const s = nightState(p, tz, now)
+  if (!s.confirmed) return NIGHTS_TBC
+  if (s.cancelled) return 'Cancelled'
+  const word = (k: number) => (k === 1 ? 'night' : 'nights')
+  if (s.ended) return 'Ended'
+  if (s.remaining === s.total) return `${s.total} ${word(s.total!)}`
+  return `${s.remaining} of ${s.total} ${word(s.total!)} left`
+}

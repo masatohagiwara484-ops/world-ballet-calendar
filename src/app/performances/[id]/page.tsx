@@ -3,7 +3,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { ArrowUpRight, Check } from 'lucide-react'
 import { getPerformances } from '@/lib/data'
-import { formatDay, formatRange } from '@/components/shared/format'
+import { formatDay, formatNight, formatRange } from '@/components/shared/format'
 import { KIND_LABEL, bookingUrl, ticketTarget } from '@/components/shared/design'
 import AddToCalendar from '@/components/shared/AddToCalendar'
 import PerformanceTile from '@/components/shared/PerformanceTile'
@@ -11,6 +11,8 @@ import VenueMapLoader from '@/components/map/VenueMapLoader'
 import { tripBundle, hotelsUrl } from '@/lib/affiliate'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { citySlug } from '@/lib/cities'
+import { timezoneOf } from '@/lib/geo'
+import { nightState, nightTime, NIGHTS_TBC, NIGHTS_TBC_LONG } from '@/lib/nights'
 import { parseCredits, slugify, workTitleKey } from '@/lib/normalize'
 import { resolveVenue, directionsUrl } from '@/lib/venues'
 import { journal } from '@/data/journal'
@@ -80,6 +82,8 @@ export default async function PerformancePage({ params }: Props) {
   if (!p) notFound()
 
   const today = todayISO()
+  // What is actually on: the published nights, or an honest "to be confirmed".
+  const nights = nightState(p, timezoneOf(p.company.city, p.company.country_code))
   const tt = ticketTarget(p, p.company)
   const ticket = bookingUrl(p)
   // Where the run actually plays: a room inside the main house keeps the
@@ -198,6 +202,27 @@ export default async function PerformancePage({ params }: Props) {
             <div className="pt-3 pr-4">
               <dt><Label>When</Label></dt>
               <dd className="mt-1 font-serif text-2xl">{formatRange(p.start_date, p.end_date)}</dd>
+              <dd className="mt-1 text-sm text-ivory/75">
+                {nights.cancelled ? (
+                  <span className="font-semibold text-gold">Cancelled by the house</span>
+                ) : nights.confirmed ? (
+                  <>
+                    <span className="font-semibold text-ivory">
+                      {nights.total} {nights.total === 1 ? 'performance' : 'performances'} · {nights.remaining} remaining
+                    </span>
+                    {nights.next && (
+                      <span className="block">
+                        Next: {formatNight(nights.next.date)}
+                        {nightTime(nights.next) ? `, ${nightTime(nights.next)}` : ''}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <a href="#nights" className="underline underline-offset-4 decoration-1 hover:text-gold">
+                    {NIGHTS_TBC}
+                  </a>
+                )}
+              </dd>
             </div>
             <div className="pt-3 pl-4 border-l border-[rgba(25,23,20,0.2)]">
               <dt><Label>Where</Label></dt>
@@ -315,14 +340,18 @@ export default async function PerformancePage({ params }: Props) {
           <section aria-labelledby="nights" className="lg:col-span-2">
             <SectionTitle id="nights">Nights &amp; cast</SectionTitle>
             <p className="mt-2 mb-4 text-[15px] text-ivory/80 max-w-2xl">
-              Casting is announced by the house, usually a few weeks before each night. Until it is, we show the run
-              — never a guessed name.
+              {nights.confirmed
+                ? 'Casting is announced by the house, usually a few weeks before each night — never a guessed name.'
+                : `The house has not published its nights to us yet. ${NIGHTS_TBC_LONG} Casting follows a few weeks before each night — never a guessed name.`}
             </p>
             <ol className="border-t border-ivory">
               <li className="grid grid-cols-[1fr_auto] md:grid-cols-[180px_1fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]">
                 <div className="col-span-2 md:col-span-1">
                   <p className="font-serif text-2xl">{formatRange(p.start_date, p.end_date)}</p>
                   <p className="text-sm text-ivory/70">{venue ?? p.company.city}</p>
+                  {!nights.confirmed && (
+                    <p className="mt-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">Run · {NIGHTS_TBC}</p>
+                  )}
                 </div>
                 <p className="text-[15px] text-ivory/85">
                   {choreo && <span className="text-ivory/70">Choreography </span>}

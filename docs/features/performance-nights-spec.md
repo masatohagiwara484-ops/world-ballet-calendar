@@ -1,6 +1,6 @@
 # Performance nights — spec & implementation plan / 公演回データ 仕様と実装計画
 
-Status: **planned, ready to build** (2026-12-03). Owner requirement (Q1): before
+Status: **Phase 0 shipped** (2026-12-03) — schema, types, data layer, `src/lib/nights.ts`, honesty labels. Phases 1–4 wait for data. Owner requirement (Q1): before
 launch, the site must stop implying that every night inside a run is a
 performance. Show every night — date, time and, where the house publishes it, the
 main cast — and keep the timeline, heatmap, openings, trips and the ICS feed in
@@ -35,9 +35,9 @@ ICS をすべて各回データに同期させる。
 | Synced views | Timeline, Busiest weeks, Openings, Trips, ICS, home "On stage this week", this-week and city pages all read the same nights. |
 
 **Honesty fallback (runs without nights).** Until a run has nights, it keeps
-today's run row and is labelled **"Nights to be confirmed — check the box office"**
-everywhere it appears, is drawn hatched/outlined on the timeline, is excluded
-from heatmap night counts and is ranked below confirmed nights in Trips. The
+today's run row and is labelled **"Nights to be confirmed"** (with "check the
+box office for the exact nights") everywhere it appears, and is ranked below
+confirmed nights in Trips. The
 fallback never presents a run date as a confirmed night.
 各回データがない公演は「日程未確定」と明示し、確定データより下位に扱う。
 
@@ -76,7 +76,7 @@ Rules: dates are venue-local (no UTC shifting); `time` is never inferred from a
 
 ## 4. Data model / データモデル
 
-Migration `supabase/migrations/009_performance_nights.sql`:
+Migration `supabase/migrations/010_performance_nights.sql` (009 was already taken). **Owner: apply it in the Supabase SQL editor** — until then the data layer detects the missing table and runs show "nights to be confirmed". Shape:
 
 ```sql
 create table performance_nights (
@@ -88,7 +88,7 @@ create table performance_nights (
                   check (status in ('scheduled','sold_out','cancelled','changed')),
   venue           text,
   ticket_url      text,
-  cast            jsonb not null default '[]',   -- [{role,name,person_slug?}]
+  cast_members    jsonb not null default '[]',   -- [{role,name,person_slug?}] (app field: cast)
   cast_announced_on date,
   note            text,
   source_url      text,
@@ -101,12 +101,16 @@ create index on performance_nights (date);
 -- RLS: anon may select rows whose review_status = 'published'.
 ```
 
-- `companies.ts`: add `timezone` (IANA, e.g. `Europe/London`) to every house.
-  Used for labelling ("19:30 London time") and for deciding "past" at the venue.
+- Timezone: `timezoneOf(city, country_code)` in `src/lib/geo.ts` (IANA, e.g.
+  `Europe/London`) — derived, so the Supabase `companies` table needs no new
+  column. Used for labelling and for deciding "past" at the venue;
+  `validate:data` asserts every house resolves.
 - `src/lib/types.ts`: `PerformanceNight`, `CastCredit`; `Performance.nights?: PerformanceNight[]`.
-- `src/lib/data.ts`: `getPerformance(id)` joins nights; list queries attach a
-  slim `nights` (date, time, status) so every view can sync; static fallback
-  reads `src/data/performance-nights.ts` (empty until data exists).
+- `src/lib/data.ts`: `getPerformances()` embeds published nights
+  (`nights:performance_nights(...)`) on every run, so every view syncs from the
+  same rows; if the table is missing it retries once without them and stops
+  asking. Static fallback reads `src/data/performance-nights.ts` (empty until
+  data exists). `/calendar` passes slim nights (date, time, status) to client views.
 - `run.start_date / end_date` are **derived** from nights when nights exist
   (first / last non-cancelled night), so old views stay correct.
 
@@ -134,10 +138,13 @@ create index on performance_nights (date);
    upcoming runs have nights, times and cast — the launch gate below.
 
 The approval gate is unchanged: nights publish only after owner approval.
+Every approval path that publishes nights must `revalidatePath` the run's
+`/performances/[id]` and `/calendar`, so counts are never an hour stale.
 
 ## 6. Shared derivation — one source of truth / 同期の仕組み
 
-New pure helpers in `src/lib/nights.ts` (client-safe, no data imports):
+Pure helpers in `src/lib/nights.ts` (client-safe, no data imports; CI-tested by
+`npm run nights:selftest`):
 
 - `nightsOf(run)` → confirmed nights (non-cancelled) or `null` (= fallback run).
 - `nightState(run, today)` → `{ total, remaining, next, past[], ended }`.
@@ -149,12 +156,13 @@ Every view calls these instead of reading `start_date/end_date` directly:
 
 | View | Change |
 |---|---|
-| Performance page | When/where counts; full nights list; struck past nights; ended banner; per-night tickets. |
-| Timeline | Bar keeps the run span, plus a tick per night; fallback runs hatched with "nights to be confirmed"; the tapped panel lists upcoming nights with times. |
-| Busiest weeks | A cell counts productions with ≥ 1 night that week; the week panel lists the actual nights (`Tue 19:30, Thu 19:30`). |
+| Performance page | Phase 0: under When, `10 performances · 9 remaining` + `Next: Sat 5 Dec, 14:00`, or a "Nights to be confirmed" link to the Nights section. Phase 2: full nights list, struck past nights, ended banner, per-night tickets. |
+| Lists (`PerformanceRow`) | Phase 0: under the dates, `Ballet · 9 of 10 nights left` or `Ballet · Nights to be confirmed` on company, city, work, person, search and this-week pages. |
+| Timeline | Bar keeps the run span; a legend says not every date inside a bar is a performance. Phase 0: the tapped panel lists the next nights with times, or "Nights to be confirmed". Phase 3: a tick per night inside confirmed bars. |
+| Busiest weeks | Phase 0: the week panel lists each run's nights that week (`Tue 19:30 · Thu 19:30`) or "Nights to be confirmed". Phase 3: a cell counts confirmed runs only when they play that week (fallback runs still count by span, so the map never empties while coverage grows). |
 | Openings | "Opens" = first night with time; "Last night" = final night with time; one-night = single night. |
-| Trips | A production counts only if it has a night on a date you stay in that city; the card says `See Giselle — Wed 23 Dec, 19:30`; ties broken by confirmed nights; fallback runs ranked last and flagged. |
-| ICS feed | Opening/last-night entries become timed events when times exist; optional `?nights=1` gives one event per night. |
+| Trips | Phase 0: each run on a card shows `See it Fri 11 Dec 19:30 · …` for the nights in your stay, or "Nights to be confirmed". Phase 3: `planTrips` counts a confirmed run only if it plays on a night you stay; confirmed nights break ties; fallback runs flagged. |
+| ICS feed | Phase 0: each entry's description lists the nights with times, or says not every date is a performance. Phase 3: timed events; optional `?nights=1` gives one event per night. |
 | Home / this week / city | "On stage this week" counts real nights only. |
 
 ## 7. Ended & retention / 終演と掲載終了
@@ -170,7 +178,7 @@ Every view calls these instead of reading `start_date/end_date` directly:
 
 | Phase | Scope | Can start | Done when |
 |---|---|---|---|
-| 0 | Migration 009, types, `nights.ts`, data layer + empty static fallback, honesty labels on fallback runs | **Now** (no data needed) | Build green; every view shows "nights to be confirmed" for runs without nights; nothing else changes. |
+| 0 ✅ | Migration 010, types, `nights.ts`, data layer + empty static fallback, honesty labels on fallback runs | **Now** (no data needed) | Build green; every view shows "nights to be confirmed" for runs without nights; nothing else changes. |
 | 1 | Ingestion: keep nights, schemas, diff, guard rules, digest, self-test, `audit:nights` | Now (cloud) — live crawl on the owner's Mac | Self-test covers the 4 cases; a real crawl of one house writes pending nights; guard withholds the bad fixtures. |
 | 2 | Performance page: counts, nights list, cast, struck past nights, ended banner | After phase 0 (built against a fixture) | Fixture with past/today/future/cancelled/sold-out nights renders correctly at 390px and desktop; past nights not focusable. |
 | 3 | Sync: timeline ticks, heatmap counts, openings times, trips by night, ICS times, home/this week | After phase 0 | Same fixture produces matching counts in every view (one check script compares them). |

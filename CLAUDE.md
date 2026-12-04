@@ -57,12 +57,13 @@ npm run ingest -- --all --live        # crawl → write pending + Telegram diges
 npm run ingest:local -- --source <slug>  # extract from browser-saved HTML (no 403)
 npm run ingest:selftest               # diff-engine self-check
 npm run telegram:selftest             # approval auth + publish guard, offline
+npm run nights:selftest               # performance-night rules every view uses
 npm run review:pending [-- --publish] # terminal review queue
 npm run review:telegram               # same queue, pushed to Telegram (= /pending)
 ```
 
 Full command table: `README.md`. Every PR runs CI (`.github/workflows/ci.yml`:
-lint → validate:data → ingest:selftest → telegram:selftest → build) — keep it green.
+lint → validate:data → ingest:selftest → telegram:selftest → nights:selftest → build) — keep it green.
 
 Ingestion ops runbook: `docs/INGESTION_SETUP.md`. The routine refresh is the
 `season-refresh` skill — it runs on the owner's Mac (cloud containers cannot
@@ -145,8 +146,11 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
 
 - **Runs, not nights.** A performance row is a RUN (`start_date` → `end_date`).
   Not every night inside a run has a performance — never present a run date as a
-  confirmed night. Per-night dates/times/cast need a future `performance nights`
-  ingestion; until then views say "check the box office for exact nights".
+  confirmed night. Published nights (date, local time, status, cast) live in
+  `performance_nights` (migration 010) and arrive on `Performance.nights`; every
+  view reads them through `src/lib/nights.ts` (`nightsOf`, `nightState`,
+  `nightsIn`, `hasNightIn`, `nightsLabel`) — never ad hoc. A run without nights
+  is labelled "Nights to be confirmed". Spec: `docs/features/performance-nights-spec.md`.
   公演データは「期間」であり各回の日程ではない。期間内の毎晩公演があるとは表示しない。
 - **`/calendar`** (`src/app/calendar/page.tsx`) = four tabs over `prepareRuns()`
   in `src/lib/season.ts`: Timeline + Busiest weeks (client, `components/season/Interactive.tsx`,

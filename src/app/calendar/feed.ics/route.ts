@@ -8,6 +8,8 @@
  */
 import { getPerformances } from '@/lib/data'
 import { icsFeed, type FeedEntry } from '@/lib/calendar'
+import { formatNight } from '@/components/shared/format'
+import { nightsOf, nightTime, NIGHTS_TBC_LONG } from '@/lib/nights'
 import { citySlug } from '@/lib/cities'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { prepareRuns } from '@/lib/season'
@@ -31,12 +33,19 @@ export async function GET(req: Request) {
     const who = r.company.name
     const location = [r.venue ?? r.company.venue, r.company.city, r.company.country].filter(Boolean).join(', ')
     const url = `${SITE_URL}/performances/${r.id}`
+    // The nights themselves when published; otherwise say plainly that the run
+    // is not a show every night.
+    const nights = nightsOf(r)
+    const description = nights
+      ? `${nights.length} ${nights.length === 1 ? 'performance' : 'performances'}: ` +
+        nights.map((n) => `${formatNight(n.date)}${nightTime(n) ? ` ${nightTime(n)}` : ''}`).join(', ')
+      : NIGHTS_TBC_LONG
     if (r.start_date === r.end_date) {
-      entries.push({ uid: `${r.id}-night`, date: r.start_date, summary: `One night: ${r.title} — ${who}`, location, url })
+      entries.push({ uid: `${r.id}-night`, date: r.start_date, summary: `One night: ${r.title} — ${who}`, location, url, description })
       continue
     }
-    entries.push({ uid: `${r.id}-opens`, date: r.start_date, summary: `Opens: ${r.title} — ${who}`, location, url })
-    entries.push({ uid: `${r.id}-closes`, date: r.end_date, summary: `Last night: ${r.title} — ${who}`, location, url })
+    entries.push({ uid: `${r.id}-opens`, date: r.start_date, summary: `Opens: ${r.title} — ${who}`, location, url, description })
+    entries.push({ uid: `${r.id}-closes`, date: r.end_date, summary: `Last night: ${r.title} — ${who}`, location, url, description })
   }
 
   const name = ['première', kind === 'all' ? 'ballet & opera' : kind, city ? `· ${runs[0]?.company.city ?? city}` : ''].filter(Boolean).join(' ')
