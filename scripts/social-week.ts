@@ -52,8 +52,11 @@ async function loadRuns(start: string, end: string): Promise<PerformanceWithComp
   if (!isSupabaseConfigured()) {
     throw new Error('Supabase is not configured (.env.local). Run this on the Mac, or pass --snapshot.')
   }
-  const { getPerformances } = await import('../src/lib/data')
-  return getPerformances({ start_date: start, end_date: end })
+  const { getPerformances, supabaseAnswered } = await import('../src/lib/data')
+  const rows = await getPerformances({ start_date: start, end_date: end })
+  // The data layer falls back to the bundled floor on any error — never post from that.
+  if (!supabaseAnswered()) throw new Error('Supabase did not answer (timeout or error) — not building a post from the static floor.')
+  return rows
 }
 
 /** DB rows may not carry the house handle; the curated list does. */
@@ -123,7 +126,8 @@ async function main() {
   const wk = arg('week')
   const week = wk ? weekContaining(wk) : upcomingPostWeek(format(new Date(), 'yyyy-MM-dd'))
   const pick = arg('pick')?.split(',').map((s) => s.trim()).filter(Boolean)
-  const max = arg('max') ? Number(arg('max')) : undefined
+  const maxN = Number(arg('max'))
+  const max = Number.isFinite(maxN) && maxN > 0 ? Math.floor(maxN) : undefined
 
   const rows = withHandles(await loadRuns(week.start, week.end))
   const pack = buildWeekPack(rows, week, { max, pick })

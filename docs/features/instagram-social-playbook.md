@@ -81,8 +81,9 @@ formats below; each is a series that can run for months. Pick 3–4 to start.
 Carousel, 1 + 3–5 slides. Cover: the week's date range in Bodoni Moda, "This week
 on stage". Following slides: one performance each — work title, house, city,
 dates, and the *Verified* mark.
-**Data:** already generated — `src/lib/this-week.ts` + `renderWeekCard`
-(`src/lib/og.tsx`). The card exists; only the posting is manual (ROADMAP N5).
+**Data:** generated — `npm run social:week` (see §7). Slides follow the nights
+rules: a run whose nights are not published shows its opening / final date and
+"Nights to be confirmed", never a nightly listing.
 **Why it works:** the only weekly world-scale ballet & opera digest that is
 verified. Highly saveable, and it gives the account a heartbeat.
 **CTA:** "Full week, with dates confirmed against each house — link in bio."
@@ -196,6 +197,24 @@ A sustainable week, in Canva time:
 
 Three feed posts a week, held for a quarter, beats a burst of twelve.
 
+### 5a. The first four weeks (December 2026)
+
+Built from published data on 2026-12-04; regenerate before each post — dates
+are re-read at generation time, never copied from this table.
+
+| Week | Mon — F1 (generated) | Wed — saveable | Fri — travel / house |
+|---|---|---|---|
+| 7 Dec | **This week on stage**: Cinderella opens (Amsterdam), ABT Nutcracker (New York), Stay Tuned (London), Magic Flute holiday (Met); last chance Breakfast with Bournonville (Copenhagen) | **F9** How to see a ballet abroad: when tickets go on sale, where to sit, what an interval is for | **F5** Anatomy of a house: Dutch National Opera & Ballet (tag @nationaleballet — opening week) |
+| 14 Dec | **This week on stage**: English National Ballet *Nutcracker* opens (London); final week of *Les Enfants du paradis* (Paris) | **F7** The season in numbers: how many *Nutcrackers* this December, in how many cities (count at post time from the dataset) | **F2** Worth the journey: a Paris weekend — *Les Enfants du paradis* closes, Garnier + Bastille |
+| 21 Dec | **This week on stage**: final performances week — Met (*Maria Stuarda*, *Samson et Dalila*), Paris (*Turandot*, *La Clemenza di Tito*), San Francisco and Copenhagen *Nutcrackers* | **F4** Explained in six slides: *The Nutcracker* (from `/journal` if an article exists, else write it first) | **F6** Two houses, one decision: Palais Garnier vs Opéra Bastille |
+| 28 Dec | **This week on stage**: New Year's Eve — Sydney *La Bohème* and gala, Met *La Fanciulla del West*; closings in Paris, Amsterdam, Toronto | **F3** Dates you can trust: how we re-check every house (numbers from the latest `audit:published`) | **F8** The only one on earth: a staging with exactly one run this season (find it with a dataset query first) |
+
+Rules for this month: Monday never skips; Stories daily (polls such as "Which
+*Nutcracker* would you travel for?", countdowns to the openings above). Only F1
+is generated today — the others are made in Canva from §2 tokens until their
+renderers exist. Every date on a hand-made slide is copied from the site, not
+from memory.
+
 ---
 
 ## 6. Revenue pillars the account can build
@@ -239,13 +258,24 @@ a placement we would not have written unpaid. The brand is the asset.
 
 The repo can do the writing and the data work; Canva does the layout.
 
-- **Weekly post pack** — a `social:week` script extending `this-week.ts` that
-  emits the week's slide text, caption, hashtags and alt text as markdown ready
-  to paste. Kills the weekly research cost.
-- **Render the series in code** — `renderWeekCard` already produces an on-brand
-  card via Satori. Adding a 1080×1350 Instagram renderer means F1/F5/F7 come out
-  of the repo pixel-perfect and consistent, and Canva is reserved for the
-  formats that deserve hand-design (F2, F10).
+- **Weekly post pack — shipped (F1).** On the Mac, Sunday or Monday morning:
+
+  ```bash
+  npm run social:week                       # the coming Monday's week
+  npm run social:week -- --pick id1,id2     # swap slides (ids listed in post.md)
+  ```
+
+  Output: `social-posts/week-YYYY-MM-DD/` — `01-cover.png … NN-close.png`
+  (1080×1350, site renderer `src/lib/social/instagram-cards.tsx`, tokens
+  `src/lib/print-brand.ts`), `caption.txt`, `caption-ja.txt`, `alt-text.txt`,
+  `post.md` (two-minute posting checklist, every slide's copy, other candidates,
+  what was left out and why). Selection: openings and final performances first,
+  one run per house, two per city, five slides. Left out automatically: runs with
+  published nights but none this week, non-performances, duplicate listings of
+  one production, non-Latin titles (the card fonts cannot set them — S7).
+  Logic + rules: `src/lib/social/week-pack.ts`; `npm run social:selftest` (CI).
+- **Render the rest of the series in code** — the same renderer can take F5/F7
+  next; Canva stays for the formats that deserve hand-design (F2, F10).
 - **Journal → carousel** — turn an existing `/journal` article into a 6-slide
   script automatically (F4).
 - **Data-story mining** — query the dataset for the F7 numbers and F8 rarities

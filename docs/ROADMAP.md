@@ -74,7 +74,7 @@ sequencing further down:
 | P3a | **Per-night dates, times & cast** (launch blocker) | 🟡 | Owner, 2026-12-03: runs must stop reading as "a show every night" before launch. Every night with date, time and main cast on the performance page (total · remaining, past nights struck, "This production has ended", gone after 60 days), and timeline, busiest weeks, openings, trips and ICS synced to the real nights. The nights already come out of the extractors and are dropped in `collapseProductions()`. Plan + data contract: `docs/features/performance-nights-spec.md`. **Phase 0 shipped 2026-12-03:** migration 010 (owner applies in Supabase), `PerformanceNight` type, nights embedded by the data layer, `src/lib/nights.ts` (+ `nights:selftest` in CI), and "Nights to be confirmed" / "9 of 10 nights left" on lists, the performance page, timeline and heatmap panels, trip cards and the ICS feed. Next: phases 1–4 when data arrives. 2026-12-04: migration 010 confirmed live in Supabase (RLS shows published nights only; the unique-night and status checks verified with a rolled-back test); 011 hardening applied (pinned function search_path, per-query `auth.uid()` in own-row policies, four foreign-key indexes); 001/002 now refuse to run on a database with data. **Phase 1 built 2026-12-04:** the crawl keeps each night (date, time, status, principal cast) and stages it for review; changes to live nights wait beside the approved row; removed nights become pending cancellations; Telegram/terminal show them under 🌙 Nights & cast and publish through one guard (`src/lib/night-review.ts`); migration 012 applied; `npm run audit:nights` for coverage. Owner: first crawl with `--force`. Next: phase 2 (nights list on the performance page). |
 | P4 | **Affiliate sign-ups** | ⬜ | = M6. GetYourGuide already earns; the other five ids are missing. Prefer one network that carries several brands over five applications. Owner applies (payout account). |
 | P5 | **Hands-off operations** | ⬜ | Weekly scheduled refresh (P1 loop) + weekly social pack (P6), each ending in one owner approval. Replaces the launchd plan (ingestion phases 1–4 below). |
-| P6 | **Instagram** | ⬜ | Account exists. Everything generated — images from the repo's own renderer (1080×1350, brand tokens) plus caption/hashtags/alt text; the owner's only manual step is posting. Playbook: `docs/features/instagram-social-playbook.md`. |
+| P6 | **Instagram** | 🟡 | Account exists. Everything generated — images from the repo's own renderer (1080×1350, brand tokens) plus caption/hashtags/alt text; the owner's only manual step is posting. Playbook: `docs/features/instagram-social-playbook.md`. **2026-12-04: F1 shipped** — `npm run social:week` (on the Mac) writes `social-posts/week-YYYY-MM-DD/`: carousel PNGs, caption EN/JA, handles, alt text, posting checklist; published rows only, nights rules from `nights.ts`; `social:selftest` in CI. First four weeks planned in playbook §5a. Next: F7/F5 renderers, then fold `social:week` into the P5 weekly run. |
 
 **Telegram (M4) is deferred, not cancelled.** The code is complete and tested;
 approval now happens in the Claude session through the same `review:pending
@@ -100,7 +100,7 @@ Telegram は後回し（コード完成済み）。承認は Claude セッショ
 | # | Task | Notes |
 |---|------|-------|
 | S1 | SNS accounts + posting | Instagram first — ballet is a visual medium. Do this only **after** M1, or the announced URL goes stale. Channel playbook (Canva tokens, post formats, revenue): `docs/features/instagram-social-playbook.md`. |
-| S2 | Verify OG/share cards on real posts | The generated weekly card is the first impression when shared. |
+| S2 | Verify OG/share cards on real posts | ✅ 2026-12-04: cards were still the pre-redesign dark/Playfair look — now The Printed Programme (paper, Bodoni Moda, Inter), centred for square crops; week card uses real milestones (no run read as nightly); performance card says “Nights to be confirmed”; three page descriptions showed a literal `&rsquo;` in previews; `SITE_URL` fallback now the live domain. Re-check with a real share after deploy (X/LINE/WhatsApp cache old cards for days — use each platform's debugger to refresh). |
 | S3 | Search Console + Analytics | Without it there is no signal to improve against. |
 | S4 | Mobile device check | Most traffic will be phones; `verifier-web` covers the desktop case only. |
 | S5 | Newsletter actually sending | Capture is built; delivery is not wired. |
@@ -114,7 +114,7 @@ Telegram は後回し（コード完成済み）。承認は Claude セッショ
 | N2 | Outreach to companies & theatres | A house linking back is worth more than any ad. |
 | N3 | Ballet media / creator outreach | `/read` already maps 17 outlets. |
 | N4 | Japanese UI | Deferred by default; pull forward only if targeting Japan first. |
-| N5 | Automated weekly SNS post | The weekly OG card already exists — only the posting is manual. Format F1 in `docs/features/instagram-social-playbook.md`. |
+| N5 | Automated weekly SNS post | 🟡 Pack generation automated (`npm run social:week`, P6); posting stays a manual tap by design until an Instagram Graph API publish path is worth the token handling. |
 | N6 | Accounts / favourites | Explicitly post-traction (section E). |
 
 ### Sequencing / 進行順

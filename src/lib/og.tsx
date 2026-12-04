@@ -145,6 +145,8 @@ export async function renderWeekCard(opts: {
   items: WeekCardItem[]
   /** Total runs this week, when more exist than `items` shows. */
   total?: number
+  /** Every listed run carries last_verified — only then claim it. */
+  allVerified?: boolean
 }): Promise<ImageResponse> {
   const fonts = await loadBrandFonts()
   const rows = opts.items.slice(0, 3)
@@ -193,7 +195,7 @@ export async function renderWeekCard(opts: {
             </div>
           ) : null}
         </div>
-        <Footer left="Dates checked with each house." />
+        <Footer left={opts.allVerified ? 'Dates checked with each house.' : 'From each house’s published season.'} />
       </div>
     ),
     { ...OG_SIZE, fonts }

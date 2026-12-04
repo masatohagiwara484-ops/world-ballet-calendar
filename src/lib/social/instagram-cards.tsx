@@ -211,10 +211,10 @@ export function renderClosing(pack: WeekPack) {
       <div style={label()}>The full week</div>
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: 28 }}>
         <div style={{ fontFamily: SERIF, fontSize: 84, lineHeight: 1.06, letterSpacing: -1, display: 'flex' }}>
-          Dates checked
+          {pack.allVerified ? 'Dates checked' : 'The whole week'}
         </div>
         <div style={{ fontFamily: SERIF, fontStyle: 'italic', fontSize: 84, lineHeight: 1.06, letterSpacing: -1, color: VELVET, display: 'flex' }}>
-          with each house.
+          {pack.allVerified ? 'with each house.' : 'on one page.'}
         </div>
       </div>
       <div style={{ fontFamily: SANS, fontSize: 28, lineHeight: 1.45, color: INK_2, marginTop: 34, maxWidth: 780, display: 'flex' }}>

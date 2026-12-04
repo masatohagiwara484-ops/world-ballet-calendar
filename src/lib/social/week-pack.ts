@@ -17,7 +17,7 @@
  */
 import { addDays, format, parseISO } from 'date-fns'
 import type { PerformanceWithCompany } from '../types'
-import { NIGHTS_TBC, NIGHTS_TBC_LONG, nightsIn, nightTime } from '../nights'
+import { NIGHTS_TBC, NIGHTS_TBC_LONG, nightsIn, nightsOf, nightTime } from '../nights'
 import { isNonPerformance } from '../ingest-filters'
 
 export { NIGHTS_TBC, NIGHTS_TBC_LONG }
@@ -117,8 +117,14 @@ function inWeek(d: string, w: PostWeek) {
   return d >= w.start && d < w.endExclusive
 }
 
-/** Milestone of a run relative to the week — first/last performance only. */
-export function milestoneOf(p: Pick<PerformanceWithCompany, 'start_date' | 'end_date'>, w: PostWeek) {
+/**
+ * Milestone of a run relative to the week — first/last performance only.
+ * With published nights, those are the first and last nights still on
+ * (cancelled ones dropped); otherwise the run's start/end_date contract.
+ */
+export function milestoneOf(run: Pick<PerformanceWithCompany, 'start_date' | 'end_date' | 'nights'>, w: PostWeek) {
+  const on = nightsOf(run)
+  const p = on && on.length ? { start_date: on[0].date, end_date: on[on.length - 1].date } : run
   const opens = inWeek(p.start_date, w)
   const closes = inWeek(p.end_date, w)
   const m: Milestone = opens && closes ? 'opens-and-closes' : opens ? 'opens' : closes ? 'closes' : 'continues'
@@ -299,6 +305,8 @@ export interface WeekPack {
   altText: string[]
   /** Where to geotag: the first slide's venue. */
   location: string | null
+  /** Every slide carries last_verified — gates any "dates checked" claim. */
+  allVerified: boolean
 }
 
 /** Repertoire with a real hashtag audience; anything else stays out of the tags. */
@@ -330,8 +338,12 @@ function count(n: number): string {
   return ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][n] ?? String(n)
 }
 
+/** The signature CTA — only when every slide's dates carry a verification. */
 export const CTA = 'Full week, with dates confirmed against each house — link in bio.'
 export const CTA_JA = '各劇場の公式情報で確認した今週の全公演は、プロフィールのリンクから。'
+/** Fallback when any slide lacks `last_verified`: no provenance we cannot show. */
+export const CTA_PLAIN = 'Full week, from each house’s published season — link in bio.'
+export const CTA_PLAIN_JA = '各劇場が発表したシーズンから、今週の全公演はプロフィールのリンクで。'
 
 export function buildWeekPack(
   perfs: PerformanceWithCompany[],
@@ -347,6 +359,7 @@ export function buildWeekPack(
   const opening = slides.filter((s) => s.milestone === 'opens' || s.milestone === 'opens-and-closes')
   const closing = slides.filter((s) => s.milestone === 'closes')
   const tbc = slides.some((s) => s.nights === null)
+  const allVerified = slides.length > 0 && slides.every((s) => s.verifiedOn !== null)
   const startOf = new Map(chosen.map((p) => [p.id, p.start_date]))
 
   const observation = [
@@ -381,7 +394,7 @@ export function buildWeekPack(
     '',
     ...observation,
     '',
-    CTA,
+    allVerified ? CTA : CTA_PLAIN,
     '',
     handles.map((h) => `@${h}`).join(' '),
     '',
@@ -399,7 +412,7 @@ export function buildWeekPack(
     closing.length ? `千秋楽：${closing.map((s) => `${s.title}（${s.city}）`).join('、')}。` : '',
     tbc ? '各回の日程を劇場がまだ公開していない公演は、スライドに「Nights to be confirmed」と明記しています（期間中に毎晩上演されるわけではありません）。' : '',
     '',
-    CTA_JA,
+    allVerified ? CTA_JA : CTA_PLAIN_JA,
   ]
     .filter((l, i, a) => l !== '' || a[i - 1] !== '')
     .join('\n')
@@ -420,7 +433,7 @@ export function buildWeekPack(
             : `${NIGHTS_TBC}.`
         }${s.verifiedOn ? ` Dates verified ${s.verifiedOn}.` : ''}`
     ),
-    `Slide ${total} of ${total}. première — the world’s great stages, worth the journey. The full week, with dates confirmed against each house: premierestages.com/this-week.`,
+    `Slide ${total} of ${total}. première — the world’s great stages, worth the journey. The full week${allVerified ? ', with dates checked with each house' : ''}: premierestages.com/this-week.`,
   ]
 
   return {
@@ -434,5 +447,6 @@ export function buildWeekPack(
     handles,
     altText,
     location: slides[0]?.venue ? `${slides[0].venue}, ${slides[0].city}` : null,
+    allVerified,
   }
 }

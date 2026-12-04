@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Company, PerformanceNight, PerformanceWithCompany } from '../src/lib/types'
-import { NIGHTS_TBC, buildWeekPack, upcomingPostWeek, weekContaining } from '../src/lib/social/week-pack'
+import { CTA, CTA_PLAIN, NIGHTS_TBC, buildWeekPack, milestoneOf, upcomingPostWeek, weekContaining } from '../src/lib/social/week-pack'
 import { renderWeekCarousel } from '../src/lib/social/instagram-cards'
 
 let failed = 0
@@ -94,6 +94,17 @@ async function main() {
   check('hashtags: 12 at most, all #lowercase', pack.hashtags.length <= 12 && pack.hashtags.every((h) => /^#[a-z0-9]+$/.test(h)), pack.hashtags.join(' '))
   check('pick overrides selection', buildWeekPack(fixtures, W, { pick: ['opens'] }).slides.map((s) => s.id).join() === 'opens')
   check('empty week makes no slides', buildWeekPack([], W).slides.length === 0)
+
+  // Milestones follow published nights, cancelled ones dropped.
+  const lastCancelled = run('lc', met, 'Aida', '2026-11-01', '2026-12-12', {
+    nights: [night('lc', '2026-11-20'), night('lc', '2026-12-09'), night('lc', '2026-12-12', 'cancelled')],
+  })
+  check('final night = last night still on', milestoneOf(lastCancelled, W).long === 'Final performance Wednesday 9 December', milestoneOf(lastCancelled, W).long)
+
+  // The "dates confirmed" claim only when every slide is verified.
+  check('verified week uses the signature CTA', pack.allVerified && pack.caption.includes(CTA))
+  const unverified = buildWeekPack([run('u', rb, 'Giselle', '2026-12-08', '2026-12-20', { last_verified: undefined })], W)
+  check('unverified slide drops the verification claim', !unverified.allVerified && unverified.caption.includes(CTA_PLAIN) && !unverified.caption.includes('confirmed against'))
 
   // Pixels
   const pngs = await renderWeekCarousel(pack)
