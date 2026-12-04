@@ -11,6 +11,7 @@
  * Pure and client-safe: no data-layer imports.
  */
 import type { Performance, PerformanceNight } from './types'
+import { addDaysISO } from './dates'
 
 type WithNights = Pick<Performance, 'start_date' | 'end_date'> & { nights?: PerformanceNight[] }
 
@@ -208,6 +209,24 @@ export function runSpan(p: WithNights): { start: string; end: string } | null {
   if (!n) return { start: p.start_date, end: p.end_date }
   if (n.length === 0) return null
   return { start: n[0].date, end: n[n.length - 1].date }
+}
+
+/**
+ * How long an ended run keeps its own page. Until then it is the record
+ * (struck nights, "This production has ended", noindex); after it, the page
+ * permanently redirects to the work (else the company). The row itself is kept.
+ */
+export const ENDED_RETENTION_DAYS = 60
+
+/**
+ * The run's own page has served its time: every night is behind us (or it was
+ * called off) and its last night — the last scheduled one, else the stored end —
+ * was more than ENDED_RETENTION_DAYS ago in the venue's own calendar.
+ */
+export function pageRetired(p: WithNights, tz: string | undefined, now: Date = new Date()): boolean {
+  if (!nightState(p, tz, now).ended) return false
+  const last = runSpan(p)?.end ?? p.end_date
+  return addDaysISO(last, ENDED_RETENTION_DAYS) < venueNow(tz, now).date
 }
 
 /**

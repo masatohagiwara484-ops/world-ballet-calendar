@@ -6,8 +6,12 @@ const nextConfig = {
   reactStrictMode: true,
   // Guarantee the OG card's serif TTFs are bundled into the serverless functions
   // that render opengraph-image routes (og.tsx reads them with fs at runtime).
-  outputFileTracingIncludes: {
-    '/**/opengraph-image': ['./src/lib/fonts/**'],
+  // (Next 14 reads this key only under `experimental` — at the top level it was
+  // silently ignored and every OG card 500'd.)
+  experimental: {
+    outputFileTracingIncludes: {
+      '/**/opengraph-image': ['./src/lib/fonts/**'],
+    },
   },
   images: {
     formats: ['image/avif', 'image/webp'],

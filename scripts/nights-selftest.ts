@@ -3,7 +3,7 @@
  * to decide what is actually on stage. Run: npm run nights:selftest
  */
 import assert from 'node:assert/strict'
-import { byMonth, hasNightIn, isPastNight, nextOnStage, nightRows, nightState, playsIn, runSpan, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
+import { byMonth, ENDED_RETENTION_DAYS, pageRetired, hasNightIn, isPastNight, nextOnStage, nightRows, nightState, playsIn, runSpan, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
 import { heatmap, ledger, planTrips, runsInWeek, timeline, type Run } from '../src/lib/season'
 import { icsFeed, zonedUtcStamp } from '../src/lib/calendar'
@@ -333,6 +333,24 @@ t('sync: ICS entries are timed in the house clock when the curtain is known', ()
   assert.equal(zonedUtcStamp('2026-12-12', '18:30', 'Asia/Tokyo'), '20261212T093000Z')
   assert.equal(zonedUtcStamp('2026-03-29', '19:30', 'Europe/Paris'), '20260329T173000Z', 'the day clocks go forward')
   assert.ok(!/URL:.*\\;/.test(icsFeed('x', [{ uid: 'u', date: '2026-12-12', summary: 's', url: 'https://h.example/t?a=1;b=2,3' }])), 'URL not TEXT-escaped')
+})
+
+t('Phase 4: an ended page stays the record for 60 days, then retires', () => {
+  const at = (iso: string) => new Date(`${iso}T12:00:00Z`)
+  assert.equal(ENDED_RETENTION_DAYS, 60)
+  // Fallback run (no nights): last night = end_date 2026-12-20.
+  assert.ok(nightState(fallback, LONDON, at('2026-12-30')).ended, '10 days on: ended (banner)')
+  assert.ok(!pageRetired(fallback, LONDON, at('2026-12-30')), '10 days on: page stays')
+  assert.ok(!pageRetired(fallback, LONDON, at('2027-02-18')), 'day 60: page stays')
+  assert.ok(pageRetired(fallback, LONDON, at('2027-02-19')), 'day 61: redirects')
+  assert.ok(!pageRetired(fallback, LONDON, at('2026-12-15')), 'still running: never retired')
+  // Confirmed run: the clock starts at the last real night, not the stored end.
+  const early = { start_date: '2026-12-01', end_date: '2026-12-31', nights: [night('2026-12-05', '19:30'), night('2026-12-10', '19:30')] }
+  assert.ok(pageRetired(early, LONDON, at('2027-02-09')), '61 days after the last real night')
+  assert.ok(!pageRetired(early, LONDON, at('2027-02-08')), '60 days after the last real night')
+  // Every night cancelled: retires 60 days after the stored end.
+  const off = { start_date: '2026-12-01', end_date: '2026-12-20', nights: [night('2026-12-05', '19:30', 'cancelled')] }
+  assert.ok(!pageRetired(off, LONDON, at('2027-02-18')) && pageRetired(off, LONDON, at('2027-02-19')), 'cancelled run retires from its end')
 })
 
 console.log(`\n✓ nights self-test passed (${passed} checks)`)

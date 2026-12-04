@@ -1,5 +1,6 @@
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
+import { cache } from 'react'
 import type { Metadata } from 'next'
 import { ArrowUpRight, Check } from 'lucide-react'
 import { getPerformances } from '@/lib/data'
@@ -12,7 +13,7 @@ import { tripBundle, hotelsUrl, performanceStay } from '@/lib/affiliate'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { citySlug } from '@/lib/cities'
 import { timezoneOf } from '@/lib/geo'
-import { nightRows, nightState, nightTime, NIGHTS_TBC, NIGHTS_TBC_LONG } from '@/lib/nights'
+import { nightRows, nightState, nightTime, pageRetired, NIGHTS_TBC, NIGHTS_TBC_LONG } from '@/lib/nights'
 import NightsList from '@/components/performance/NightsList'
 import { buildGraphAsync } from '@/lib/graph'
 import { parseCredits, slugify, workTitleKey } from '@/lib/normalize'
@@ -20,21 +21,28 @@ import { resolveVenue, directionsUrl } from '@/lib/venues'
 import { journal } from '@/data/journal'
 import type { PerformanceWithCompany } from '@/lib/types'
 
-export const revalidate = 3600
+// Rendered per request: a retired run must answer a 308 WITH its Location
+// (Next 14's ISR cache stores the redirect without it), and the Next / ended
+// state follows the clock rather than an hour-old copy.
+export const dynamic = 'force-dynamic'
 
 interface Props {
   params: { id: string }
 }
 
-async function load(id: string) {
+// cache(): generateMetadata and the page share one load per request.
+const load = cache(async (id: string) => {
   const all = await getPerformances()
   const p = all.find((x) => x.id === id) ?? null
   return { p, all }
-}
+})
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { p } = await load(params.id)
   if (!p) return {}
+  // Metadata resolves before the page streams, so a redirect here is a real
+  // HTTP 308 (from the page body it would arrive as a client-side refresh).
+  if (pageRetired(p, timezoneOf(p.company.city, p.company.country_code))) permanentRedirect(await retiredTarget(p))
   const desc =
     p.description ??
     `${p.title} by ${p.company.name}, ${formatRange(p.start_date, p.end_date)}${p.venue ? ` at ${p.venue}` : ''}, ${p.company.city}. Dates confirmed with the company; tickets and the trip around it.`
@@ -83,9 +91,22 @@ function Credit({ value }: { value: string }) {
   )
 }
 
+/**
+ * Where a retired run's page points now (308): the work's page — every other
+ * staging of it, past and future — else the company that staged it.
+ */
+const retiredTarget = cache(async (p: PerformanceWithCompany): Promise<string> => {
+  const graph = await buildGraphAsync()
+  const slug = graph.performances.find((x) => x.id === p.id)?.work_slug
+  return slug && graph.workBySlug.has(slug) ? `/works/${slug}` : `/companies/${p.company.slug}`
+})
+
 export default async function PerformancePage({ params }: Props) {
   const { p, all } = await load(params.id)
   if (!p) notFound()
+  // Ended more than ENDED_RETENTION_DAYS ago: the row stays as the archive,
+  // the page hands its visitors (and its links) on to the work.
+  if (pageRetired(p, timezoneOf(p.company.city, p.company.country_code))) permanentRedirect(await retiredTarget(p))
 
   const today = todayISO()
   // What is actually on: the published nights, or an honest "to be confirmed".
@@ -240,6 +261,8 @@ export default async function PerformancePage({ params }: Props) {
                       </span>
                     )}
                   </>
+                ) : over ? (
+                  'Run closed'
                 ) : (
                   <a href="#nights" className="underline underline-offset-4 decoration-1 hover:text-gold">
                     {NIGHTS_TBC}
@@ -413,6 +436,8 @@ export default async function PerformancePage({ params }: Props) {
                 ? 'Every night of this run was cancelled by the house.'
                 : nights.confirmed
                 ? `${nights.total} ${nights.total === 1 ? 'performance' : 'performances'}${over ? '' : ` · ${nights.remaining} still ahead`}. Times are ${p.company.city} time. Casting is announced by the house, usually a few weeks before each night — never a guessed name.`
+                : over
+                ? 'The run as the house announced it. Its individual nights were not published to us.'
                 : `The house has not published its nights to us yet. ${NIGHTS_TBC_LONG} Casting follows a few weeks before each night — never a guessed name.`}
             </p>
             {rows ? (
@@ -423,15 +448,19 @@ export default async function PerformancePage({ params }: Props) {
                 <div className="col-span-2 md:col-span-1">
                   <p className="font-serif text-2xl">{formatRange(p.start_date, p.end_date)}</p>
                   <p className="text-sm text-ivory/70">{venue ?? p.company.city}</p>
-                  {!nights.confirmed && (
+                  {!nights.confirmed && !over && (
                     <p className="mt-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">Run · {NIGHTS_TBC}</p>
                   )}
                 </div>
                 <p className="text-[15px] text-ivory/85">
                   {choreo && <span className="text-ivory/70">Choreography </span>}
                   {choreo}
-                  {choreo && ' · '}
-                  <span className="text-ivory/70">Cast </span>to be announced by {p.company.name}
+                  {!over && (
+                    <>
+                      {choreo && ' · '}
+                      <span className="text-ivory/70">Cast </span>to be announced by {p.company.name}
+                    </>
+                  )}
                 </p>
                 {(p.source_url || tt) && (
                   <a
@@ -440,7 +469,7 @@ export default async function PerformancePage({ params }: Props) {
                     rel="noopener noreferrer"
                     className="h-11 px-4 inline-flex items-center gap-1.5 rounded-full border border-ivory text-sm font-medium whitespace-nowrap hover:bg-ivory hover:text-stage transition-colors"
                   >
-                    Casting &amp; nights <ArrowUpRight size={14} aria-hidden />
+                    {over ? 'The house\u2019s page' : <>Casting &amp; nights</>} <ArrowUpRight size={14} aria-hidden />
                   </a>
                 )}
               </li>
