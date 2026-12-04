@@ -12,7 +12,9 @@ import { tripBundle, hotelsUrl } from '@/lib/affiliate'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { citySlug } from '@/lib/cities'
 import { timezoneOf } from '@/lib/geo'
-import { nightState, nightTime, NIGHTS_TBC, NIGHTS_TBC_LONG } from '@/lib/nights'
+import { nightRows, nightState, nightTime, NIGHTS_TBC, NIGHTS_TBC_LONG } from '@/lib/nights'
+import NightsList from '@/components/performance/NightsList'
+import { buildGraphAsync } from '@/lib/graph'
 import { parseCredits, slugify, workTitleKey } from '@/lib/normalize'
 import { resolveVenue, directionsUrl } from '@/lib/venues'
 import { journal } from '@/data/journal'
@@ -36,10 +38,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const desc =
     p.description ??
     `${p.title} by ${p.company.name}, ${formatRange(p.start_date, p.end_date)}${p.venue ? ` at ${p.venue}` : ''}, ${p.company.city}. Dates confirmed with the company; tickets and the trip around it.`
+  // An ended (or wholly cancelled) production stays readable for the record,
+  // but is not something to send a searcher to.
+  const s = nightState(p, timezoneOf(p.company.city, p.company.country_code))
   return {
     title: `${p.title} — ${p.company.name}, ${p.company.city}`,
     description: desc,
     openGraph: { title: `${p.title} — ${p.company.name}`, description: desc },
+    ...(s.ended ? { robots: { index: false, follow: true } } : {}),
   }
 }
 
@@ -83,7 +89,19 @@ export default async function PerformancePage({ params }: Props) {
 
   const today = todayISO()
   // What is actually on: the published nights, or an honest "to be confirmed".
-  const nights = nightState(p, timezoneOf(p.company.city, p.company.country_code))
+  const tz = timezoneOf(p.company.city, p.company.country_code)
+  const nights = nightState(p, tz)
+  const rows = nightRows(p, tz)
+  // Over (every night performed) or called off: the page becomes the record —
+  // no booking desk, no sticky bar, no ticket links.
+  const over = nights.ended
+  const lastNight = rows?.filter((r) => !r.cancelled).at(-1)?.night.date ?? p.end_date
+  // Cast names link to a people page only when we have one for them.
+  const people: Record<string, string> = {}
+  if (rows?.some((r) => r.night.cast?.length)) {
+    const { personBySlug } = await buildGraphAsync()
+    for (const [slug, person] of personBySlug) people[person.name.toLowerCase()] = slug
+  }
   const tt = ticketTarget(p, p.company)
   const ticket = bookingUrl(p)
   // Where the run actually plays: a room inside the main house keeps the
@@ -94,8 +112,8 @@ export default async function PerformancePage({ params }: Props) {
   const address = place.address
   const placeQuery = [venue, address ?? p.company.city, p.company.country].filter(Boolean).join(', ')
 
-  // The stay: two nights from the first night still ahead.
-  const checkIn = p.start_date > today ? p.start_date : today
+  // The stay: two nights from the next performance (or the first day still ahead).
+  const checkIn = nights.next?.date ?? (p.start_date > today ? p.start_date : today)
   const checkOut = addDaysISO(checkIn, 2)
   const ctx = {
     city: p.company.city,
@@ -168,10 +186,11 @@ export default async function PerformancePage({ params }: Props) {
       address: address ?? `${p.company.city}, ${p.company.country}`,
     }
   if (p.description) jsonLd.description = p.description
-  if (ticket) jsonLd.offers = { '@type': 'Offer', url: ticket, availability: 'https://schema.org/InStock' }
+  if (nights.cancelled) jsonLd.eventStatus = 'https://schema.org/EventCancelled'
+  if (ticket && !over) jsonLd.offers = { '@type': 'Offer', url: ticket, availability: 'https://schema.org/InStock' }
 
   return (
-    <main className="min-h-screen pt-24 md:pt-28 px-4 md:px-8 pb-28 lg:pb-0">
+    <main className={`min-h-screen pt-24 md:pt-28 px-4 md:px-8 ${tt && !over ? 'pb-28 lg:pb-0' : 'pb-16'}`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="max-w-7xl mx-auto">
         {/* Breadcrumb */}
@@ -208,7 +227,7 @@ export default async function PerformancePage({ params }: Props) {
                 ) : nights.confirmed ? (
                   <>
                     <span className="font-semibold text-ivory">
-                      {nights.total} {nights.total === 1 ? 'performance' : 'performances'} · {nights.remaining} remaining
+                      {nights.total} {nights.total === 1 ? 'performance' : 'performances'} · {over ? 'all performed' : `${nights.remaining} remaining`}
                     </span>
                     {nights.next && (
                       <span className="block">
@@ -231,6 +250,46 @@ export default async function PerformancePage({ params }: Props) {
           </dl>
         </header>
 
+        {over && (
+          <section
+            aria-label="This production is over"
+            className="mb-8 border-y-2 border-ivory py-6 grid gap-4 md:grid-cols-[1fr_auto] md:items-center"
+          >
+            <div>
+              <p className="font-serif text-3xl md:text-4xl leading-tight">
+                {nights.cancelled ? 'This production was cancelled' : 'This production has ended'}
+              </p>
+              <p className="mt-1 text-[15px] text-ivory/80">
+                {nights.cancelled
+                  ? `${p.company.name} called off every night of this run.`
+                  : `The last night was ${formatDay(lastNight)}. This page stays as the record of the run.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {otherRuns[0] && (
+                <Link
+                  href={`/performances/${otherRuns[0].id}`}
+                  className="h-11 px-5 inline-flex items-center rounded-full bg-gold text-stage text-sm font-semibold hover:bg-ivory"
+                >
+                  Next run: {formatRange(otherRuns[0].start_date, otherRuns[0].end_date)}
+                </Link>
+              )}
+              <Link
+                href={`/works/${key}`}
+                className="h-11 px-5 inline-flex items-center rounded-full border border-ivory text-sm font-semibold hover:bg-stage-deep"
+              >
+                Every {p.title} this season
+              </Link>
+              <Link
+                href={`/companies/${p.company.slug}`}
+                className="h-11 px-5 inline-flex items-center rounded-full border border-ivory text-sm font-semibold hover:bg-stage-deep"
+              >
+                {p.company.name} season
+              </Link>
+            </div>
+          </section>
+        )}
+
         {/* Credits — choreography · music · company */}
         <dl className={`grid grid-cols-1 ${credits.length === 3 ? 'sm:grid-cols-3' : credits.length === 2 ? 'sm:grid-cols-2' : ''} border-y border-ivory`}>
           {credits.map((c, i) => (
@@ -244,7 +303,8 @@ export default async function PerformancePage({ params }: Props) {
           ))}
         </dl>
 
-        {/* The booking desk — seat · stay · journey */}
+        {/* The booking desk — seat · stay · journey (not for a production that is over) */}
+        {!over && (<>
         <section aria-label="Plan the evening" className="mt-8 grid lg:grid-cols-[1.3fr_1fr_1fr] border border-ivory rounded-[6px] overflow-hidden bg-stage-elevated">
           <div className="p-6 bg-gold text-stage">
             <p className="text-xs font-semibold tracking-[0.12em] uppercase text-stage/85">1 · The seat</p>
@@ -318,6 +378,7 @@ export default async function PerformancePage({ params }: Props) {
             <Link href="/disclosure" className="underline underline-offset-4">How we earn</Link>
           </span>
         </div>
+        </>)}
 
         {/* On this page */}
         <nav
@@ -339,11 +400,14 @@ export default async function PerformancePage({ params }: Props) {
           {/* Nights & cast */}
           <section aria-labelledby="nights" className="lg:col-span-2">
             <SectionTitle id="nights">Nights &amp; cast</SectionTitle>
-            <p className="mt-2 mb-4 text-[15px] text-ivory/80 max-w-2xl">
+            <p className="mt-2 mb-6 text-[15px] text-ivory/80 max-w-2xl">
               {nights.confirmed
-                ? 'Casting is announced by the house, usually a few weeks before each night — never a guessed name.'
+                ? `${nights.total} ${nights.total === 1 ? 'performance' : 'performances'}${over ? '' : ` · ${nights.remaining} still ahead`}. Times are ${p.company.city} time. Casting is announced by the house, usually a few weeks before each night — never a guessed name.`
                 : `The house has not published its nights to us yet. ${NIGHTS_TBC_LONG} Casting follows a few weeks before each night — never a guessed name.`}
             </p>
+            {rows ? (
+              <NightsList rows={rows} city={p.company.city} runTicketUrl={over ? null : tt?.url ?? null} people={people} />
+            ) : (
             <ol className="border-t border-ivory">
               <li className="grid grid-cols-[1fr_auto] md:grid-cols-[180px_1fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]">
                 <div className="col-span-2 md:col-span-1">
@@ -371,6 +435,7 @@ export default async function PerformancePage({ params }: Props) {
                 )}
               </li>
             </ol>
+            )}
           </section>
 
           {/* The house */}
@@ -502,11 +567,14 @@ export default async function PerformancePage({ params }: Props) {
       </div>
 
       {/* Phone: the seat stays in reach */}
-      {tt && (
+      {tt && !over && (
         <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-stage-elevated border-t border-ivory px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center gap-3">
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-ivory/75">{priceFrom ? 'Tickets from' : p.company.name}</p>
-            <p className="font-serif text-2xl leading-none truncate">{priceFrom ?? formatRange(p.start_date, p.end_date)}</p>
+            <p className="text-xs text-ivory/75">{priceFrom ? 'Tickets from' : nights.next ? `Next${nightTime(nights.next) ? ` · ${nightTime(nights.next)}` : ''}` : p.company.name}</p>
+            <p className="font-serif text-2xl leading-none truncate">
+              {priceFrom ??
+(nights.next ? formatNight(nights.next.date) : formatRange(p.start_date, p.end_date))}
+            </p>
           </div>
           <a
             href={hotelsUrl(ctx)}

@@ -137,3 +137,44 @@ export function nightsLabel(p: WithNights, tz: string | undefined, now: Date = n
   if (s.remaining === s.total) return `${s.total} ${word(s.total!)}`
   return `${s.remaining} of ${s.total} ${word(s.total!)} left`
 }
+
+/** One line of a run's nights list, as every surface should present it. */
+export interface NightRow {
+  night: PerformanceNight
+  /** Already started at the venue: struck through, never a link. */
+  past: boolean
+  /** Cancelled by the house: struck through, never a link. */
+  cancelled: boolean
+  /** The next night still ahead (the one a traveller is most likely after). */
+  isNext: boolean
+  /** Can still be booked from this line (ahead, not cancelled). */
+  bookable: boolean
+}
+
+/**
+ * Every published night of the run — cancelled ones INCLUDED (a traveller who
+ * planned around a night must see that it is off), sorted, with its state.
+ * `null` = fallback run (no nights published).
+ */
+export function nightRows(p: WithNights, tz: string | undefined, now: Date = new Date()): NightRow[] | null {
+  if (!p.nights || p.nights.length === 0) return null
+  const all = [...p.nights].sort(byWhen)
+  const next = all.find((n) => n.status !== 'cancelled' && !isPastNight(n, tz, now)) ?? null
+  return all.map((n) => {
+    const past = isPastNight(n, tz, now)
+    const cancelled = n.status === 'cancelled'
+    return { night: n, past, cancelled, isNext: n === next, bookable: !past && !cancelled }
+  })
+}
+
+/** Rows grouped by venue-local month, in order: [["2026-12", rows], …]. */
+export function byMonth<T extends { night: PerformanceNight }>(rows: T[]): [string, T[]][] {
+  const out: [string, T[]][] = []
+  for (const r of rows) {
+    const m = r.night.date.slice(0, 7)
+    const last = out[out.length - 1]
+    if (last && last[0] === m) last[1].push(r)
+    else out.push([m, [r]])
+  }
+  return out
+}
