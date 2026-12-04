@@ -27,7 +27,9 @@
     "telegram:selftest": "npx tsx scripts/ingest/telegram-selftest.ts",
     "nights:selftest": "npx tsx scripts/nights-selftest.ts",
     "clean:published": "npx tsx scripts/ingest/clean-published.ts",
-    "inspect:dump": "npx tsx scripts/ingest/inspect-dump.ts"
+    "inspect:dump": "npx tsx scripts/ingest/inspect-dump.ts",
+    "social:week": "npx tsx scripts/social-week.ts",
+    "social:selftest": "npx tsx scripts/social-selftest.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.2",

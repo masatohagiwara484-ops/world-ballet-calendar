@@ -8,7 +8,7 @@ export const revalidate = 3600
 export const metadata: Metadata = {
   title: 'Map',
   description:
-    'The world&rsquo;s great ballet and opera houses on one map. Find the companies near you and plan a performance worth the journey.',
+    'The world’s great ballet and opera houses on one map. Find the companies near you and plan a performance worth the journey.',
 }
 
 export default async function MapPage() {

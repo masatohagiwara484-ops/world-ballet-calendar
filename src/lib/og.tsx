@@ -1,59 +1,24 @@
 /**
  * Shared Open Graph card renderer — the brand image behind every share.
  *
- * When a première link is posted to X / LINE / iMessage / Slack / WhatsApp, the
- * platform renders the page's OG image as a preview card. This builds that card
- * on the fly per page (1200×630) in the house style — deep ink, champagne gold,
- * the première wordmark — so every shared link is, in effect, a branded ad.
+ * When a première link is posted to X / LINE / iMessage / Slack / WhatsApp /
+ * an Instagram DM, the platform renders the page's OG image as a preview card.
+ * This builds that card per page (1200×630) in The Printed Programme — warm
+ * paper, ink type, one velvet accent, a brass hairline; Bodoni Moda + Inter —
+ * so a shared link looks like the site it opens (ROADMAP S2).
  *
- * Typography: titles/wordmark/subtitle use the brand serif (Playfair Display,
- * bundled as static TTFs and loaded via next/og's `fonts` option). The small
- * uppercase eyebrow / footer stay in next/og's bundled sans for legibility at
- * letter-spacing — mirroring the site (Playfair headings + sans labels).
- *
- * SWAPPING THE FONT (expected to change): replace the files in ./fonts and, if
- * the family changes, update SERIF_FAMILY + the two file names in loadFonts().
- * Nothing else needs to change.
+ * Tokens + fonts: src/lib/print-brand.ts (shared with the Instagram renderer).
  */
+// React in scope so the same renderer also runs from plain tsx scripts.
+import React from 'react'
 import { ImageResponse } from 'next/og'
 import { SITE_HOST } from '@/lib/site'
-import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { BRASS, INK, INK_2, PAPER, RULE, SANS, SERIF, VELVET, loadBrandFonts } from '@/lib/print-brand'
 
 export const OG_SIZE = { width: 1200, height: 630 }
 export const OG_CONTENT_TYPE = 'image/png'
 
-/** Brand serif family name referenced by the card's serif elements. */
-const SERIF_FAMILY = 'Playfair Display'
-
-const INK = '#0B0B0D'
-const GOLD = '#A07A3F'
-const GOLD_SOFT = '#C9A84C'
-const CREAM = '#F5F0E6'
-const CREAM_DIM = 'rgba(245,240,230,0.62)'
-
-const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fonts')
-
-type FontDef = { name: string; data: Buffer; weight: 400 | 700; style: 'normal' }
-let fontsPromise: Promise<FontDef[]> | null = null
-
-/** Load + cache the bundled serif TTFs (read once per lambda). readFile works
- *  on the Node runtime at build AND at runtime; next.config's
- *  outputFileTracingIncludes guarantees the .ttf files ship to the Vercel
- *  serverless bundle. */
-function loadFonts(): Promise<FontDef[]> {
-  if (!fontsPromise) {
-    fontsPromise = Promise.all([
-      readFile(join(FONT_DIR, 'Playfair-400.ttf')),
-      readFile(join(FONT_DIR, 'Playfair-700.ttf')),
-    ]).then(([r, b]) => [
-      { name: SERIF_FAMILY, data: r, weight: 400, style: 'normal' },
-      { name: SERIF_FAMILY, data: b, weight: 700, style: 'normal' },
-    ])
-  }
-  return fontsPromise
-}
+const HOST = SITE_HOST.replace(/^www\./, '')
 
 export interface OgCardOptions {
   /** Small uppercase line above the title ("BALLET · THE ROYAL BALLET"). */
@@ -62,11 +27,11 @@ export interface OgCardOptions {
   title: string
   /** Secondary line under the title (composer, dates, country…). */
   subtitle?: string
-  /** A jewel-tone accent wash for the corner glow (defaults to navy). */
+  /** Kept for call-site compatibility; the print system has one accent (velvet). */
   accent?: string
 }
 
-/** Deterministic jewel accent so the same entity always gets the same wash. */
+/** Deterministic per-entity key (kept for call-site compatibility). */
 const ACCENTS = ['#1B2A4A', '#1A3A2E', '#4A1F2E', '#2D1B4E']
 export function accentFor(key: string): string {
   let h = 0
@@ -74,130 +39,86 @@ export function accentFor(key: string): string {
   return ACCENTS[Math.abs(h) % ACCENTS.length]
 }
 
+const LABEL: React.CSSProperties = {
+  fontFamily: SANS,
+  fontWeight: 600,
+  fontSize: 20,
+  letterSpacing: 3.2,
+  textTransform: 'uppercase',
+  color: VELVET,
+  display: 'flex',
+}
+
+function Masthead({ right }: { right?: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <div style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 500, fontSize: 40, color: INK, display: 'flex' }}>
+          première
+        </div>
+        {right ? <div style={LABEL}>{right}</div> : null}
+      </div>
+      <div style={{ height: 2, background: INK, marginTop: 16, display: 'flex' }} />
+    </div>
+  )
+}
+
+function Footer({ left }: { left: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ height: 1, background: RULE, display: 'flex' }} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 16 }}>
+        <div style={{ fontFamily: SERIF, fontStyle: 'italic', fontSize: 24, color: INK_2, display: 'flex' }}>{left}</div>
+        <div style={{ fontFamily: SANS, fontWeight: 500, fontSize: 20, color: INK_2, display: 'flex' }}>{HOST}</div>
+      </div>
+    </div>
+  )
+}
+
+const frame = {
+  width: '100%',
+  height: '100%',
+  display: 'flex',
+  flexDirection: 'column' as const,
+  justifyContent: 'space-between',
+  background: PAPER,
+  padding: '44px 72px 38px',
+}
+
 /** Render a branded OG card to an ImageResponse. */
 export async function renderOgCard(opts: OgCardOptions): Promise<ImageResponse> {
-  const accent = opts.accent ?? '#1B2A4A'
   // Clamp the title so very long names stay on the card.
   const title = opts.title.length > 64 ? `${opts.title.slice(0, 63)}…` : opts.title
-  const fonts = await loadFonts()
+  const fonts = await loadBrandFonts()
 
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          background: INK,
-          padding: '72px 80px',
-          position: 'relative',
-        }}
-      >
-        {/* Jewel + gold corner glow */}
-        <div
-          style={{
-            position: 'absolute',
-            top: -260,
-            right: -200,
-            width: 760,
-            height: 760,
-            borderRadius: 760,
-            background: `radial-gradient(circle, ${accent} 0%, rgba(11,11,13,0) 70%)`,
-            display: 'flex',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            top: -160,
-            right: -120,
-            width: 520,
-            height: 520,
-            borderRadius: 520,
-            background: 'radial-gradient(circle, rgba(160,122,63,0.22) 0%, rgba(11,11,13,0) 70%)',
-            display: 'flex',
-          }}
-        />
-
-        {/* Wordmark */}
-        <div style={{ display: 'flex', alignItems: 'center', position: 'relative' }}>
+      <div style={frame}>
+        <Masthead />
+        {/* Centred, so a square crop (WhatsApp, iMessage thumbnails) still shows the title. */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+          {opts.eyebrow ? <div style={{ ...LABEL, marginBottom: 20 }}>{opts.eyebrow}</div> : null}
           <div
             style={{
-              color: GOLD,
-              fontFamily: SERIF_FAMILY,
-              fontWeight: 700,
-              fontSize: 36,
-              letterSpacing: 4,
-            }}
-          >
-            première
-          </div>
-          {/* Gold diamond drawn as a rotated square (no special glyph → no font fetch). */}
-          <div
-            style={{
-              width: 12,
-              height: 12,
-              marginLeft: 20,
-              background: GOLD_SOFT,
-              transform: 'rotate(45deg)',
+              color: INK,
+              fontFamily: SERIF,
+              fontWeight: 600,
+              fontSize: title.length > 40 ? 62 : title.length > 22 ? 78 : 96,
+              lineHeight: 1.04,
+              letterSpacing: -1,
               display: 'flex',
-            }}
-          />
-        </div>
-
-        {/* Title block */}
-        <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
-          {opts.eyebrow ? (
-            <div
-              style={{
-                color: GOLD_SOFT,
-                fontSize: 24,
-                letterSpacing: 8,
-                textTransform: 'uppercase',
-                marginBottom: 22,
-                display: 'flex',
-              }}
-            >
-              {opts.eyebrow}
-            </div>
-          ) : null}
-          <div
-            style={{
-              color: CREAM,
-              fontFamily: SERIF_FAMILY,
-              fontWeight: 700,
-              fontSize: title.length > 30 ? 78 : 100,
-              lineHeight: 1.05,
-              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
             }}
           >
             {title}
           </div>
           {opts.subtitle ? (
-            <div
-              style={{
-                color: CREAM_DIM,
-                fontFamily: SERIF_FAMILY,
-                fontWeight: 400,
-                fontSize: 36,
-                marginTop: 26,
-                display: 'flex',
-              }}
-            >
-              {opts.subtitle}
-            </div>
+            <div style={{ color: INK_2, fontFamily: SANS, fontSize: 28, marginTop: 22, display: 'flex' }}>{opts.subtitle}</div>
           ) : null}
+          <div style={{ width: 110, height: 2, background: BRASS, marginTop: 28, display: 'flex' }} />
         </div>
-
-        {/* Footer rule + tagline */}
-        <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
-          <div style={{ width: 90, height: 2, background: GOLD, marginBottom: 22, display: 'flex' }} />
-          <div style={{ color: CREAM_DIM, fontSize: 24, letterSpacing: 3, display: 'flex' }}>
-            the world&rsquo;s great stages — worth the journey
-          </div>
-        </div>
+        <Footer left="The world’s great stages — worth the journey." />
       </div>
     ),
     { ...OG_SIZE, fonts }
@@ -205,77 +126,41 @@ export async function renderOgCard(opts: OgCardOptions): Promise<ImageResponse> 
 }
 
 export interface WeekCardItem {
-  /** Short date label, e.g. "24 Jun" or "24–28 Jun". */
+  /** Short date line — a true statement about the run, e.g. "Opens Wed 9 Dec". */
   date: string
   title: string
   company: string
-  /** "ballet" | "opera" — drives the tiny dot colour. */
+  /** "ballet" | "opera" (informational). */
   kind?: 'ballet' | 'opera'
 }
 
 /**
  * Render the "this week on stage" share card (#10) — a multi-performance card
- * for social. Unlike renderOgCard (one entity), this lists the week's run so the
- * image itself is the content people share: beautiful, current, uniquely ours.
+ * for social. Unlike renderOgCard (one entity), this lists the week's runs so
+ * the image itself is the content people share. Row dates come from the
+ * caller and must follow src/lib/nights.ts (no run shown as nightly).
  */
 export async function renderWeekCard(opts: {
   rangeLabel: string
   items: WeekCardItem[]
+  /** Total runs this week, when more exist than `items` shows. */
+  total?: number
 }): Promise<ImageResponse> {
-  const fonts = await loadFonts()
+  const fonts = await loadBrandFonts()
   const rows = opts.items.slice(0, 3)
-  const extra = opts.items.length - rows.length
+  const extra = (opts.total ?? opts.items.length) - rows.length
 
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          background: INK,
-          padding: '56px 80px',
-          position: 'relative',
-        }}
-      >
-        {/* Gold corner glow */}
-        <div
-          style={{
-            position: 'absolute',
-            top: -240,
-            right: -200,
-            width: 720,
-            height: 720,
-            borderRadius: 720,
-            background: 'radial-gradient(circle, rgba(160,122,63,0.20) 0%, rgba(11,11,13,0) 70%)',
-            display: 'flex',
-          }}
-        />
-
-        {/* Header: wordmark + eyebrow */}
-        <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <div style={{ color: GOLD, fontFamily: SERIF_FAMILY, fontWeight: 700, fontSize: 32, letterSpacing: 4 }}>
-              première
-            </div>
-            <div style={{ width: 10, height: 10, marginLeft: 16, background: GOLD_SOFT, transform: 'rotate(45deg)', display: 'flex' }} />
+      <div style={frame}>
+        <Masthead right={opts.rangeLabel} />
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ fontFamily: SERIF, fontSize: 46, lineHeight: 1, color: INK, display: 'flex', marginBottom: 10 }}>
+            <span>This week</span>
+            <span style={{ fontStyle: 'italic', color: VELVET, marginLeft: 16 }}>on stage</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 22 }}>
-            <div style={{ color: CREAM, fontFamily: SERIF_FAMILY, fontWeight: 700, fontSize: 56, lineHeight: 1.0, display: 'flex' }}>
-              This week on stage
-            </div>
-            <div style={{ color: GOLD_SOFT, fontSize: 25, letterSpacing: 2, display: 'flex' }}>
-              {opts.rangeLabel}
-            </div>
-          </div>
-        </div>
-
-        {/* Performance rows */}
-        <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', marginTop: 8 }}>
           {rows.length === 0 ? (
-            <div style={{ color: CREAM_DIM, fontFamily: SERIF_FAMILY, fontSize: 36, display: 'flex' }}>
+            <div style={{ color: INK_2, fontFamily: SERIF, fontStyle: 'italic', fontSize: 34, display: 'flex' }}>
               The new season is being announced.
             </div>
           ) : (
@@ -284,39 +169,31 @@ export async function renderWeekCard(opts: {
                 key={i}
                 style={{
                   display: 'flex',
-                  alignItems: 'baseline',
-                  paddingTop: 15,
-                  paddingBottom: 15,
-                  borderTop: i === 0 ? '1px solid rgba(245,240,230,0.16)' : 'none',
-                  borderBottom: '1px solid rgba(245,240,230,0.16)',
+                  alignItems: 'center',
+                  padding: '7px 0',
+                  borderTop: i === 0 ? `1px solid ${RULE}` : 'none',
+                  borderBottom: `1px solid ${RULE}`,
                 }}
               >
-                <div style={{ color: GOLD, fontSize: 23, width: 148, display: 'flex' }}>{it.date}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-                  <div style={{ color: CREAM, fontFamily: SERIF_FAMILY, fontWeight: 700, fontSize: 35, lineHeight: 1.1, display: 'flex' }}>
-                    {it.title.length > 42 ? `${it.title.slice(0, 41)}…` : it.title}
+                  <div style={{ fontFamily: SERIF, fontWeight: 600, fontSize: 36, lineHeight: 1.1, color: INK, display: 'flex' }}>
+                    {it.title.length > 34 ? `${it.title.slice(0, 33)}…` : it.title}
                   </div>
-                  <div style={{ color: CREAM_DIM, fontSize: 21, marginTop: 3, display: 'flex' }}>{it.company}</div>
+                  <div style={{ fontFamily: SANS, fontSize: 22, color: INK_2, marginTop: 2, display: 'flex' }}>
+                    {it.company.length > 56 ? `${it.company.slice(0, 55)}…` : it.company}
+                  </div>
                 </div>
+                <div style={{ fontFamily: SANS, fontWeight: 600, fontSize: 24, color: INK, display: 'flex' }}>{it.date}</div>
               </div>
             ))
           )}
           {extra > 0 ? (
-            <div style={{ color: GOLD_SOFT, fontSize: 22, marginTop: 14, display: 'flex' }}>
+            <div style={{ fontFamily: SANS, fontWeight: 500, fontSize: 19, color: VELVET, marginTop: 12, display: 'flex' }}>
               +{extra} more this week
             </div>
           ) : null}
         </div>
-
-        {/* Footer */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative' }}>
-          <div style={{ color: CREAM_DIM, fontSize: 22, letterSpacing: 3, display: 'flex' }}>
-            {SITE_HOST}
-          </div>
-          <div style={{ color: CREAM_DIM, fontSize: 22, letterSpacing: 3, display: 'flex' }}>
-            discover · plan · book
-          </div>
-        </div>
+        <Footer left="Dates checked with each house." />
       </div>
     ),
     { ...OG_SIZE, fonts }
