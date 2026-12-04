@@ -53,6 +53,16 @@ export interface TripContext {
   placement?: string
 }
 
+/**
+ * Travelpayouts "Drive" — the network's site script, required to verify
+ * premierestages.com as a Travelpayouts project. Loaded once per page from the
+ * root layout (afterInteractive). Its own link auto-conversion should stay OFF
+ * in the Travelpayouts dashboard: the builders below already wrap the links,
+ * and two layers would double-track. Set NEXT_PUBLIC_TP_DRIVE=off to remove it.
+ */
+export const TP_DRIVE_SRC: string | null =
+  process.env.NEXT_PUBLIC_TP_DRIVE === 'off' ? null : 'https://emrldco.com/NjExNDU4.js?t=611458'
+
 const env = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined)
 
 const BOOKING_AID = env(process.env.NEXT_PUBLIC_BOOKING_AID)
