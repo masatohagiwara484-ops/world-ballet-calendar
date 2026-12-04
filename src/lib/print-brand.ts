@@ -11,8 +11,7 @@
  * ./fonts because Satori cannot read woff2 or variable fonts.
  */
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 export const PAPER = '#F3EEE6'
 export const PAPER_RAISED = '#FBF8F3'
@@ -30,7 +29,11 @@ export const SANS = 'Inter'
 type Weight = 400 | 500 | 600
 export type FontDef = { name: string; data: Buffer; weight: Weight; style: 'normal' | 'italic' }
 
-const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fonts')
+// Resolved from the project root at RUNTIME. (import.meta.url is baked in at
+// build time as /vercel/path0/…, which does not exist in the function — every
+// OG card 500'd.) outputFileTracingIncludes ships the files to <cwd>/src/lib/fonts.
+// Scripts (npm run social:*) run from the repo root, so the same path holds.
+const FONT_DIR = join(process.cwd(), 'src', 'lib', 'fonts')
 
 const FILES: Array<[string, string, Weight, 'normal' | 'italic']> = [
   ['BodoniModa-400.ttf', SERIF, 400, 'normal'],
@@ -48,13 +51,17 @@ let fontsPromise: Promise<FontDef[]> | null = null
 export function loadBrandFonts(): Promise<FontDef[]> {
   if (!fontsPromise) {
     fontsPromise = Promise.all(
-      FILES.map(async ([file, name, weight, style]) => ({
+      FILES.map(async ([file, name, weight, style]): Promise<FontDef> => ({
         name,
         weight,
         style,
         data: await readFile(join(FONT_DIR, file)),
       }))
-    )
+    ).catch((err) => {
+      // A missing font degrades the card to next/og's default face — never a 500.
+      console.error('[print-brand] fonts unavailable, using the default face', err)
+      return []
+    })
   }
   return fontsPromise
 }

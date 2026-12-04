@@ -158,7 +158,8 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
   detail opens where tapped), Openings + Trips (server, `components/season/SeasonViews.tsx`).
   Trips = `planTrips()`: dates required (2–21 nights); optional must-include city,
   2/3 cities, reach, ballet/opera; booking list in travel order.
-- **ICS feed:** `/calendar/feed.ics` — one all-day event per opening / last night.
+- **ICS feed:** `/calendar/feed.ics` — one event per opening / last night (timed in the house's zone when the curtain is published, else all-day); `?nights=1` = one event per published night.
+- **Date windows mean real nights:** every "on stage between these dates" filter (data layer, search, city stays, heatmap, trips) goes through `playsIn` in `src/lib/nights.ts` — never a raw span overlap.
 - **Client-safe helpers:** client components import city helpers from `src/lib/geo.ts`,
   never `lib/cities.ts` (it pulls in the data layer). Pass slimmed runs to client views.
 - Every partner link: `rel="noopener noreferrer sponsored"` + the disclosure line.

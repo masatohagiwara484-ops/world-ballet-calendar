@@ -103,7 +103,7 @@ export default async function CitiesPage({ searchParams }: Props) {
             <span className="w-[214px] text-right">Plan</span>
           </div>
           {shown.map(({ city, upcoming, nextOpening }) => {
-            const hotels = hotelsUrl(cityTripContext(city))
+            const hotels = hotelsUrl({ ...cityTripContext(city), placement: 'cities-index' })
             return (
               <div
                 key={city.slug}

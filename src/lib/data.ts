@@ -28,6 +28,7 @@ import { companies as staticCompanies } from '@/data/companies'
 import { performances as staticPerformances } from '@/data/performances'
 import { performanceNights as staticNights } from '@/data/performance-nights'
 import { getSupabaseClient } from './supabase'
+import { playsIn } from './nights'
 
 const QUERY_TIMEOUT_MS = 3000
 
@@ -140,6 +141,7 @@ function staticGetPerformances(
     })
     .map((p) => ({ ...p, nights: tidyNights(nightsById.get(p.id)), company: byId.get(p.company_id)! }))
     .filter((p) => p.company)
+    .filter((p) => inWindow(p, query))
     .sort((a, b) => a.start_date.localeCompare(b.start_date))
 }
 
@@ -271,4 +273,14 @@ async function queryPerformances(
     return { ...perf, nights: tidyNights(nights), company } as PerformanceWithCompany
   })
     .filter((p) => p.company)
+    .filter((p) => inWindow(p, query))
+}
+
+/**
+ * A date window means "on stage in it": a run whose nights are published must
+ * have a real night inside the window, not just a span that overlaps it.
+ */
+function inWindow(p: PerformanceWithCompany, q: PerformanceQuery): boolean {
+  if (!q.start_date && !q.end_date) return true
+  return playsIn(p, q.start_date, q.end_date)
 }

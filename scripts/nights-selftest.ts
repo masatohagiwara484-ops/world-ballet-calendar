@@ -3,8 +3,10 @@
  * to decide what is actually on stage. Run: npm run nights:selftest
  */
 import assert from 'node:assert/strict'
-import { hasNightIn, isPastNight, nightState, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
+import { byMonth, ENDED_RETENTION_DAYS, pageRetired, hasNightIn, isPastNight, nextOnStage, nightRows, nightState, playsIn, runSpan, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
+import { heatmap, ledger, planTrips, runsInWeek, timeline, type Run } from '../src/lib/season'
+import { icsFeed, zonedUtcStamp } from '../src/lib/calendar'
 import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
 import { toCast, toNightStatus, toTime } from './scrapers/normalize'
 import type { PerformanceNight } from '../src/lib/types'
@@ -239,6 +241,116 @@ t('hash ignores nothing a traveller cares about', () => {
   assert.notEqual(a.content_hash, b.content_hash)
   assert.notEqual(a.content_hash, c.content_hash)
   assert.equal(a.content_hash, toFields(incoming('2026-12-12', '19:30:00'), null).content_hash)
+})
+
+t('performance page rows: past and cancelled never bookable, next = first night ahead', () => {
+  // 12 Dec 2026, 15:00 in London: the matinée has started, the evening is ahead.
+  const now = new Date('2026-12-12T15:00:00Z')
+  const rows = nightRows(run, LONDON, now)!
+  assert.equal(rows.length, 6, 'cancelled nights are listed too')
+  const at = (d: string, t: string | null) => rows.find((r) => r.night.date === d && (r.night.start_time ?? null) === t)!
+  assert.ok(at('2026-12-10', '19:30').past && !at('2026-12-10', '19:30').bookable)
+  assert.ok(at('2026-12-12', '14:00').past, 'matinée already started')
+  assert.ok(at('2026-12-12', '19:30').isNext && at('2026-12-12', '19:30').bookable)
+  assert.ok(at('2026-12-15', '19:30').cancelled && !at('2026-12-15', '19:30').bookable)
+  assert.ok(at('2026-12-20', null).bookable, 'sold out is still a night ahead (returns)')
+  assert.equal(rows.filter((r) => r.isNext).length, 1)
+  assert.equal(nightRows(fallback, LONDON, now), null)
+  const months = byMonth([...rows, { ...rows[0], night: night('2027-01-03', '19:30') }])
+  assert.deepEqual(months.map(([m, r]) => [m, r.length]), [['2026-12', 6], ['2027-01', 1]])
+})
+
+// ---- Phase 3: every view reads the same nights ----------------------------
+const company = (city: string, lat: number, lng: number) =>
+  ({ id: `c-${city}`, slug: city.toLowerCase(), name: `${city} Ballet`, city, country: 'X', country_code: 'gb', lat, lng, type: 'ballet' }) as unknown as Run['company']
+const LON = company('London', 51.5, -0.12)
+const PAR = company('Paris', 48.86, 2.35)
+const mk = (id: string, c: Run['company'], start: string, end: string, nights?: PerformanceNight[]): Run =>
+  ({ id, company_id: c.id, company_slug: c.slug, title: id, kind: 'ballet', start_date: start, end_date: end, is_featured: false, company: c, nights }) as Run
+// Confirmed: three nights in a three-week run, one cancelled.
+const conf = mk('conf', LON, '2026-12-01', '2026-12-20', [
+  night('2026-12-03', '19:30'),
+  night('2026-12-10', '19:30', 'cancelled'),
+  night('2026-12-12', '14:00'),
+  night('2026-12-19', '19:30'),
+])
+// Fallback: same span, nights not published.
+const tbc = mk('tbc', PAR, '2026-12-01', '2026-12-20')
+
+t('sync: lists, timeline, ledger and heatmap all count the same real nights', () => {
+  assert.deepEqual(runSpan(conf), { start: '2026-12-03', end: '2026-12-19' })
+  assert.equal(playsIn(conf, '2026-12-07', '2026-12-13'), true, 'the 12th')
+  assert.equal(playsIn(conf, '2026-12-04', '2026-12-09'), false, 'a gap week inside the span')
+  assert.equal(playsIn(conf, '2026-12-10', '2026-12-10'), false, 'cancelled night is not on stage')
+  assert.equal(playsIn(tbc, '2026-12-04', '2026-12-09'), true, 'fallback counts by span')
+  assert.equal(nextOnStage(conf, '2026-12-04'), '2026-12-12')
+  assert.equal(playsIn(tbc, '2026-11-04', null), true, 'open-ended window (start only)')
+  assert.equal(playsIn(conf, null, '2026-12-05'), true, 'open start')
+  assert.equal(playsIn(conf, '2026-12-20', null), false, 'nothing after the last night')
+
+  const bar = timeline([conf, tbc], '2026-12-01', '2027-01-01').flatMap((c) => c.bars)
+  assert.equal(bar.find((b) => b.run.id === 'conf')!.ticks!.length, 3, 'one tick per real night')
+  assert.equal(bar.find((b) => b.run.id === 'tbc')!.ticks, null)
+
+  const opens = ledger([conf, tbc], '2026-12-01', '2026-12-31').flatMap((w) => w.days.flatMap((d) => d.entries.map((e) => [d.date, e.type, e.run.id, e.night?.start_time ?? null])))
+  // A matinée and an evening on the run's only date: one "one night" entry, not opens + last night the same day.
+  const twice = mk('twice', LON, '2026-12-05', '2026-12-05', [night('2026-12-05', '14:00'), night('2026-12-05', '19:30')])
+  const one = ledger([twice], '2026-12-01', '2026-12-31').flatMap((w) => w.days.flatMap((d) => d.entries.map((e) => e.type)))
+  assert.deepEqual(one, ['one-night'])
+  assert.deepEqual(opens.filter((e) => e[2] === 'conf'), [
+    ['2026-12-03', 'opens', 'conf', '19:30'],
+    ['2026-12-19', 'closes', 'conf', '19:30'],
+  ])
+
+  // Weeks from 30 Nov: real nights on the 3rd, 12th, 19th; the span alone would light 21 Dec's week too.
+  const late = mk('late', LON, '2026-12-01', '2026-12-28', [night('2026-12-02', '19:30'), night('2026-12-28', '19:30')])
+  const heat = heatmap([conf, tbc, late], '2026-11-30', 4)
+  const row = (c: string) => heat.rows.find((r) => r.city === c)!.counts
+  assert.deepEqual(row('London'), [2, 1, 1, 0], 'late is dark 7–27 Dec even though its span covers it')
+  assert.deepEqual(row('Paris'), [1, 1, 1, 0])
+  assert.equal(runsInWeek([late], 'London', '2026-12-14').length, 0)
+})
+
+t('sync: trips count a confirmed run only on a night you stay; confirmed breaks ties', () => {
+  // Stay 4–9 Dec: London's real nights (3rd, 12th) fall outside it.
+  const plans = planTrips([conf, tbc, mk('tbc-lon', LON, '2026-12-01', '2026-12-20')], { from: '2026-12-04', to: '2026-12-09', cities: 2, reach: 'near' })
+  const london = plans[0].legs.find((l) => l.city === 'London')!
+  assert.ok(!london.runs.some((r) => r.id === 'conf'), 'no night of conf during the stay')
+  // Stay 11–14 Dec: conf plays the 12th.
+  const p2 = planTrips([conf, tbc], { from: '2026-12-11', to: '2026-12-14', cities: 2, reach: 'near' })[0]
+  assert.equal(p2.confirmed, 1)
+  assert.equal(p2.productions, 2)
+})
+
+t('sync: ICS entries are timed in the house clock when the curtain is known', () => {
+  const ics = icsFeed('x', [
+    { uid: 'a', date: '2026-12-12', summary: 'Timed', time: '14:00', tz: 'Europe/London' },
+    { uid: 'b', date: '2026-12-13', summary: 'All day' },
+  ])
+  assert.match(ics, /DTSTART:20261212T140000Z/, 'London in winter = UTC')
+  assert.match(ics, /DTSTART;VALUE=DATE:20261213/)
+  assert.equal(zonedUtcStamp('2026-07-01', '19:30', 'Europe/London'), '20260701T183000Z', 'BST')
+  assert.equal(zonedUtcStamp('2026-12-12', '18:30', 'Asia/Tokyo'), '20261212T093000Z')
+  assert.equal(zonedUtcStamp('2026-03-29', '19:30', 'Europe/Paris'), '20260329T173000Z', 'the day clocks go forward')
+  assert.ok(!/URL:.*\\;/.test(icsFeed('x', [{ uid: 'u', date: '2026-12-12', summary: 's', url: 'https://h.example/t?a=1;b=2,3' }])), 'URL not TEXT-escaped')
+})
+
+t('Phase 4: an ended page stays the record for 60 days, then retires', () => {
+  const at = (iso: string) => new Date(`${iso}T12:00:00Z`)
+  assert.equal(ENDED_RETENTION_DAYS, 60)
+  // Fallback run (no nights): last night = end_date 2026-12-20.
+  assert.ok(nightState(fallback, LONDON, at('2026-12-30')).ended, '10 days on: ended (banner)')
+  assert.ok(!pageRetired(fallback, LONDON, at('2026-12-30')), '10 days on: page stays')
+  assert.ok(!pageRetired(fallback, LONDON, at('2027-02-18')), 'day 60: page stays')
+  assert.ok(pageRetired(fallback, LONDON, at('2027-02-19')), 'day 61: redirects')
+  assert.ok(!pageRetired(fallback, LONDON, at('2026-12-15')), 'still running: never retired')
+  // Confirmed run: the clock starts at the last real night, not the stored end.
+  const early = { start_date: '2026-12-01', end_date: '2026-12-31', nights: [night('2026-12-05', '19:30'), night('2026-12-10', '19:30')] }
+  assert.ok(pageRetired(early, LONDON, at('2027-02-09')), '61 days after the last real night')
+  assert.ok(!pageRetired(early, LONDON, at('2027-02-08')), '60 days after the last real night')
+  // Every night cancelled: retires 60 days after the stored end.
+  const off = { start_date: '2026-12-01', end_date: '2026-12-20', nights: [night('2026-12-05', '19:30', 'cancelled')] }
+  assert.ok(!pageRetired(off, LONDON, at('2027-02-18')) && pageRetired(off, LONDON, at('2027-02-19')), 'cancelled run retires from its end')
 })
 
 console.log(`\n✓ nights self-test passed (${passed} checks)`)

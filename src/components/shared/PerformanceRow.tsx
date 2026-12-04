@@ -13,8 +13,7 @@ import clsx from 'clsx'
 import { ArrowUpRight } from 'lucide-react'
 import { formatRange } from './format'
 import { creditLine, KIND_LABEL, ticketTarget } from './design'
-import { hotelsUrl } from '@/lib/affiliate'
-import { addDaysISO, todayISO } from '@/lib/dates'
+import { hotelsUrl, performanceStay } from '@/lib/affiliate'
 import { timezoneOf } from '@/lib/geo'
 import { hasConfirmedNights, nightsLabel } from '@/lib/nights'
 import type { PerformanceWithCompany } from '@/lib/types'
@@ -33,15 +32,14 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
   const tt = ticketTarget(p, p.company)
   const venue = p.venue ?? p.company.venue
   const credit = showCredits ? creditLine(p) : null
-  const today = todayISO()
-  const checkIn = p.start_date > today ? p.start_date : today
+  // Dated to the next real night when the house has published them.
   const stay = hotelsUrl({
     city: p.company.city,
     country: p.company.country,
     lat: p.company.lat,
     lng: p.company.lng,
-    startDate: checkIn,
-    endDate: addDaysISO(checkIn, 2),
+    ...performanceStay(p, timezoneOf(p.company.city, p.company.country_code)),
+    placement: 'row-stay',
   })
   // A run is not a show every night: say how many nights, or that they are
   // still to be confirmed by the house.

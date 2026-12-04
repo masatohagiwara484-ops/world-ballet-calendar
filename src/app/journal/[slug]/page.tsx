@@ -149,6 +149,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
                   country: tripCompany.country,
                   lat: tripCompany.lat,
                   lng: tripCompany.lng,
+                  placement: 'journal',
                 }}
               />
             </div>
