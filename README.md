@@ -115,6 +115,7 @@ The complete `npm run` script list (canonical — keep in sync with `package.jso
 | `telegram:selftest` | Offline check of approval auth + publish guard + message limits (runs in CI) |
 | `audit:nights [-- --slug <s>]` | Read-only coverage of per-night data: upcoming runs with nights / times / cast, and nights awaiting review |
 | `nights:selftest` | Performance-night rules (past/remaining, stay nights, venue timezone) every view uses (runs in CI) |
+| `affiliate:selftest` | Partner links with no ids / direct ids / Travelpayouts, and hotel dating to the next night (offline; setup: `docs/AFFILIATE_SETUP.md`) |
 | `discover:feeds` / `inspect:feed` | Probe houses for official iCal/RSS/JSON feeds · inspect one feed |
 | `inspect:dump` | Inspect a saved ingest HTML dump |
 | `clean:published` | Maintenance cleanup of published rows |

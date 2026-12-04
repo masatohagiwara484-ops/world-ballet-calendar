@@ -295,7 +295,7 @@ function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; toda
         </div>
         <div className="flex flex-wrap gap-2">
           <TicketLink run={run} className="!bg-gold !text-stage !border-gold h-12 min-h-[48px] px-5" />
-          <a href={hotelsUrl(ctxFor(run, checkIn, out))} {...partner} className={outline + ' min-h-[48px]'}>
+          <a href={hotelsUrl({ ...ctxFor(run, checkIn, out), placement: 'cal-timeline' })} {...partner} className={outline + ' min-h-[48px]'}>
             Hotels, {stayRange(checkIn, out)} <ArrowUpRight size={14} aria-hidden />
           </a>
           <Link href={`/performances/${run.id}`} className={outline + ' min-h-[48px]'}>
@@ -503,7 +503,7 @@ function WeekPanel({
   const checkIn = week > today ? week : today
   const weekOut = addDaysISO(week, 7)
   const out = addDaysISO(checkIn, 3) < weekOut ? addDaysISO(checkIn, 3) : weekOut
-  const ctx = ctxFor(runs[0], checkIn, out)
+  const ctx = { ...ctxFor(runs[0], checkIn, out), placement: 'cal-weeks' }
   return (
     <aside aria-label={`${city}, week of ${short(week)}`} className="relative border border-ivory bg-stage-elevated rounded-[6px] p-5">
       {onClose && (
