@@ -9,7 +9,8 @@ import { KIND_LABEL, bookingUrl, ticketTarget } from '@/components/shared/design
 import AddToCalendar from '@/components/shared/AddToCalendar'
 import PerformanceTile from '@/components/shared/PerformanceTile'
 import VenueMapLoader from '@/components/map/VenueMapLoader'
-import { tripBundle, hotelsUrl, performanceStay } from '@/lib/affiliate'
+import { tripBundle, partnerOptions, performanceStay } from '@/lib/affiliate'
+import PartnerChoice from '@/components/shared/PartnerChoice'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { citySlug } from '@/lib/cities'
 import { timezoneOf } from '@/lib/geo'
@@ -149,6 +150,8 @@ export default async function PerformancePage({ params }: Props) {
     placement: 'perf-desk',
   }
   const bundle = tripBundle(ctx)
+  const hotelChoices = partnerOptions('hotels', ctx)
+  const hotelTitle = `Hotels · ${p.company.city}, ${formatRange(checkIn, checkOut)}`
   const journey = bundle.filter((b) => ['trains', 'flights', 'transfers', 'experiences'].includes(b.key))
 
   const priceFrom =
@@ -361,29 +364,29 @@ export default async function PerformancePage({ params }: Props) {
                 <p className="eyebrow">2 · The stay</p>
                 <p className="mt-2 font-serif text-2xl leading-tight">Hotels near {venue ?? p.company.city}</p>
                 <p className="mt-1 mb-5 text-sm text-ivory/75">{formatRange(checkIn, addDaysISO(checkOut, -1))} · 2 nights</p>
-                <a
-                  href={hotelsUrl(ctx)}
-                  target="_blank"
-                  rel="noopener noreferrer sponsored"
-                  className="min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-ivory text-stage text-base font-semibold hover:bg-gold transition-colors"
+                <PartnerChoice
+                  options={hotelChoices}
+                  need="hotels"
+                  title={hotelTitle}
+                  className="w-full min-h-[52px] flex items-center justify-center gap-2 rounded-full bg-ivory text-stage text-base font-semibold hover:bg-gold transition-colors"
                 >
                   Find hotels <ArrowUpRight size={17} aria-hidden />
-                </a>
+                </PartnerChoice>
               </div>
               <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
                 <p className="eyebrow">3 · The journey</p>
                 <p className="mt-2 mb-4 font-serif text-2xl leading-tight">Getting to {p.company.city}</p>
                 <div className="grid grid-cols-2 gap-2">
                   {journey.map((b) => (
-                    <a
+                    <PartnerChoice
                       key={b.key}
-                      href={b.href}
-                      target="_blank"
-                      rel="noopener noreferrer sponsored"
+                      options={b.options}
+                      need={b.key}
+                      title={`${b.label} · ${p.company.city}`}
                       className="h-11 flex items-center justify-center rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep transition-colors"
                     >
                       {b.key === 'experiences' ? 'Tours' : b.key === 'transfers' ? 'Transfer' : b.key === 'trains' ? 'Trains' : 'Flights'}
-                    </a>
+                    </PartnerChoice>
                   ))}
                 </div>
               </div>
@@ -617,14 +620,14 @@ export default async function PerformancePage({ params }: Props) {
                 (nights.next ? formatNight(nights.next.date) : formatRange(p.start_date, p.end_date))}
             </p>
           </div>
-          <a
-            href={hotelsUrl({ ...ctx, placement: 'perf-phonebar' })}
-            target="_blank"
-            rel="noopener noreferrer sponsored"
+          <PartnerChoice
+            options={partnerOptions('hotels', { ...ctx, placement: 'perf-phonebar' })}
+            need="hotels"
+            title={hotelTitle}
             className="h-12 px-4 inline-flex items-center rounded-full border border-ivory text-sm font-medium"
           >
             Stay
-          </a>
+          </PartnerChoice>
           <a
             href={tt.url}
             target="_blank"

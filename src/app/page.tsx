@@ -7,7 +7,9 @@ import NewsletterCapture from '@/components/audience/NewsletterCapture'
 import { getCompanyStats } from '@/lib/company-stats'
 import { getCityRows } from '@/lib/cities'
 import { cityTripContext } from '@/lib/trips'
-import { hotelsUrl } from '@/lib/affiliate'
+import { partnerOptions } from '@/lib/affiliate'
+import PartnerChoice from '@/components/shared/PartnerChoice'
+import PartnerNote from '@/components/shared/PartnerNote'
 import { formatShortDate } from '@/components/shared/format'
 import { journal } from '@/data/journal'
 
@@ -157,17 +159,18 @@ export default async function HomePage() {
                     {n} ahead{nextOpening ? ` · next ${formatShortDate(nextOpening.date)}` : ''}
                   </span>
                 </Link>
-                <a
-                  href={hotelsUrl({ ...cityTripContext(city), placement: 'home-cities' })}
-                  target="_blank"
-                  rel="noopener noreferrer sponsored"
+                <PartnerChoice
+                  options={partnerOptions('hotels', { ...cityTripContext(city), placement: 'home-cities' })}
+                  need="hotels"
+                  title={`Hotels · ${city.name}`}
                   className="h-11 px-4 inline-flex items-center gap-1 rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep"
                 >
                   Stay <ArrowUpRight size={14} aria-hidden />
-                </a>
+                </PartnerChoice>
               </div>
             ))}
           </div>
+          {liveCities.length > 0 && <PartnerNote />}
         </section>
 
         {/* Journal + the Edit */}

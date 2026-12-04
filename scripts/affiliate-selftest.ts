@@ -149,7 +149,7 @@ async function main() {
       assert.equal(new Set(opts.map((o) => o.id)).size, opts.length, `${c}: duplicate site`)
       for (const o of opts) assert.equal(url(o.href).protocol, 'https:')
     }
-    const ids = (c: (typeof cats)[number], ctx = vienna, lead?: string) => a.partnerOptions(c, ctx, lead).map((o) => o.id)
+    const ids = (c: (typeof cats)[number], ctx: import('../src/lib/affiliate').TripContext = vienna, lead?: string) => a.partnerOptions(c, ctx, lead).map((o) => o.id)
     assert.deepEqual(ids('esim'), ['airalo', 'yesim'])
     assert.deepEqual(ids('transfers'), ['welcomepickups', 'gettransfer'])
     assert.deepEqual(ids('flights'), ['google-flights', 'kiwi'], 'the dated link leads; undated Kiwi second')

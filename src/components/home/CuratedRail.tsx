@@ -9,6 +9,7 @@
  */
 import Link from 'next/link'
 import PerformanceTile from '@/components/shared/PerformanceTile'
+import PartnerNote from '@/components/shared/PartnerNote'
 import type { PerformanceWithCompany } from '@/lib/types'
 
 export default function CuratedRail({
@@ -43,6 +44,7 @@ export default function CuratedRail({
             </li>
           ))}
         </ul>
+        <PartnerNote />
       </div>
     </section>
   )

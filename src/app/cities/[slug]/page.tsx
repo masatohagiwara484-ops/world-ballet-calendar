@@ -4,7 +4,8 @@ import type { Metadata } from 'next'
 import { ArrowLeft, ArrowUpRight, BedDouble, Compass, Plane, TrainFront, CarFront, Smartphone, Landmark } from 'lucide-react'
 import { getCities, getCityBySlug, travelWindows, type TravelWindowKey } from '@/lib/cities'
 import { getCityTrip, cityTripContext } from '@/lib/trips'
-import { tripBundle, hotelsUrl, type BundleKey } from '@/lib/affiliate'
+import { tripBundle, partnerOptions, type BundleKey } from '@/lib/affiliate'
+import PartnerChoice from '@/components/shared/PartnerChoice'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { formatRange } from '@/components/shared/format'
 import FollowButton from '@/components/audience/FollowButton'
@@ -98,6 +99,7 @@ export default async function CityPage({ params, searchParams }: Props) {
   }
   const ctx = { ...cityTripContext(city, stay), placement: 'city' }
   const bundle = tripBundle(ctx)
+  const hotelTitle = `Hotels · ${city.name}${stay ? `, ${formatRange(stay.startDate, stay.endDate)}` : ''}`
   const stayLabel = stay ? formatRange(stay.startDate, addDaysISO(stay.endDate, -1)) : null
   const houses = city.companies.map((c) => c.name)
 
@@ -164,7 +166,7 @@ export default async function CityPage({ params, searchParams }: Props) {
                 </p>
               </div>
             ) : (
-              <PerformanceList>
+              <PerformanceList hideNote>
                 {running.map((p) => (
                   <PerformanceRow key={p.id} performance={p} showStay={false} />
                 ))}
@@ -179,14 +181,14 @@ export default async function CityPage({ params, searchParams }: Props) {
               <h2 id="trip" className="font-serif text-3xl leading-tight mt-2">
                 {stayLabel ? <>Stay near the stage, {stayLabel}.</> : <>Stay near the stage.</>}
               </h2>
-              <a
-                href={hotelsUrl(ctx)}
-                target="_blank"
-                rel="noopener noreferrer sponsored"
-                className="mt-5 h-12 flex items-center justify-center gap-2 rounded-full bg-stage text-ivory font-semibold hover:bg-stage-elevated transition-colors"
+              <PartnerChoice
+                options={partnerOptions('hotels', ctx)}
+                need="hotels"
+                title={hotelTitle}
+                className="mt-5 w-full h-12 flex items-center justify-center gap-2 rounded-full bg-stage text-ivory font-semibold hover:bg-stage-elevated transition-colors"
               >
                 Find hotels <ArrowUpRight size={16} aria-hidden />
-              </a>
+              </PartnerChoice>
             </div>
             <ul className="mt-3 border border-[rgba(25,23,20,0.25)] rounded-[6px] divide-y divide-[rgba(25,23,20,0.16)] bg-stage-elevated">
               {bundle
@@ -195,19 +197,19 @@ export default async function CityPage({ params, searchParams }: Props) {
                   const Icon = ICONS[b.key]
                   return (
                     <li key={b.key}>
-                      <a
-                        href={b.href}
-                        target="_blank"
-                        rel="noopener noreferrer sponsored"
-                        className="flex items-center gap-3 min-h-[60px] px-4 hover:bg-stage-raised transition-colors"
+                      <PartnerChoice
+                        options={b.options}
+                        need={b.key}
+                        title={`${b.label} · ${city.name}`}
+                        className="w-full text-left flex items-center gap-3 min-h-[60px] px-4 hover:bg-stage-raised transition-colors"
                       >
                         <Icon size={18} aria-hidden className="text-gold flex-shrink-0" />
                         <span className="flex-1">
                           <span className="block text-[15px] font-medium">{b.label}</span>
-                          <span className="block text-xs text-ivory/65">{b.partner}</span>
+                          <span className="block text-xs text-ivory/65">{b.options.map((o) => o.name).join(' · ')}</span>
                         </span>
                         <ArrowUpRight size={15} aria-hidden className="text-ivory/60" />
-                      </a>
+                      </PartnerChoice>
                     </li>
                   )
                 })}
@@ -228,14 +230,14 @@ export default async function CityPage({ params, searchParams }: Props) {
           <p className="font-semibold text-[15px] truncate">{city.name}{stayLabel ? ` · ${stayLabel}` : ''}</p>
           <p className="text-xs text-ivory/70">Hotels near the house</p>
         </div>
-        <a
-          href={hotelsUrl({ ...ctx, placement: 'city-bar' })}
-          target="_blank"
-          rel="noopener noreferrer sponsored"
+        <PartnerChoice
+          options={partnerOptions('hotels', { ...ctx, placement: 'city-bar' })}
+          need="hotels"
+          title={hotelTitle}
           className="h-12 px-5 inline-flex items-center rounded-full bg-gold text-stage font-semibold"
         >
           Find hotels
-        </a>
+        </PartnerChoice>
       </div>
     </main>
   )

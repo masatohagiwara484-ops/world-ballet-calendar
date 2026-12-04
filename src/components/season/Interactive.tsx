@@ -21,7 +21,8 @@ import clsx from 'clsx'
 import { format, parseISO } from 'date-fns'
 import { ArrowUpRight, X } from 'lucide-react'
 import { addDaysISO } from '@/lib/dates'
-import { experiencesUrl, flightsUrl, hotelsUrl } from '@/lib/affiliate'
+import { partnerOptions } from '@/lib/affiliate'
+import PartnerChoice from '@/components/shared/PartnerChoice'
 import { KIND_LABEL } from '@/components/shared/design'
 import { formatRange } from '@/components/shared/format'
 import { daysBetween, heatmap, runsInWeek, timeline, type Run } from '@/lib/season'
@@ -33,7 +34,6 @@ import {
   ctxFor,
   eyebrow,
   outline,
-  partner,
   primary,
   short,
   stayRange,
@@ -295,9 +295,14 @@ function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; toda
         </div>
         <div className="flex flex-wrap gap-2">
           <TicketLink run={run} className="!bg-gold !text-stage !border-gold h-12 min-h-[48px] px-5" />
-          <a href={hotelsUrl({ ...ctxFor(run, checkIn, out), placement: 'cal-timeline' })} {...partner} className={outline + ' min-h-[48px]'}>
+          <PartnerChoice
+            options={partnerOptions('hotels', { ...ctxFor(run, checkIn, out), placement: 'cal-timeline' })}
+            need="hotels"
+            title={`Hotels · ${run.company.city}, ${stayRange(checkIn, out)}`}
+            className={outline + ' min-h-[48px]'}
+          >
             Hotels, {stayRange(checkIn, out)} <ArrowUpRight size={14} aria-hidden />
-          </a>
+          </PartnerChoice>
           <Link href={`/performances/${run.id}`} className={outline + ' min-h-[48px]'}>
             Details
           </Link>
@@ -517,9 +522,14 @@ function WeekPanel({
       <p className="mt-1.5 font-serif text-3xl leading-tight">
         {runs.length} {runs.length === 1 ? 'production' : 'productions'} on stage
       </p>
-      <a href={hotelsUrl(ctx)} {...partner} className={primary + ' w-full mt-4 min-h-[52px] text-base'}>
+      <PartnerChoice
+        options={partnerOptions('hotels', ctx)}
+        need="hotels"
+        title={`Hotels · ${city}, ${stayRange(checkIn, out)}`}
+        className={primary + ' w-full mt-4 min-h-[52px] text-base'}
+      >
         Hotels in {city}, {stayRange(checkIn, out)} <ArrowUpRight size={16} aria-hidden />
-      </a>
+      </PartnerChoice>
       <ul className="mt-4">
         {runs.map((r) => {
           const last = r.end_date >= week && r.end_date <= addDaysISO(week, 6)
@@ -540,12 +550,12 @@ function WeekPanel({
         })}
       </ul>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <a href={experiencesUrl(ctx)} {...partner} className={outline}>
+        <PartnerChoice options={partnerOptions('experiences', ctx)} need="experiences" title={`Things to do · ${city}`} className={outline}>
           Things to do <ArrowUpRight size={14} aria-hidden />
-        </a>
-        <a href={flightsUrl(ctx)} {...partner} className={outline}>
+        </PartnerChoice>
+        <PartnerChoice options={partnerOptions('flights', ctx)} need="flights" title={`Flights · ${city}`} className={outline}>
           Flights <ArrowUpRight size={14} aria-hidden />
-        </a>
+        </PartnerChoice>
       </div>
       <Link href={`/cities/${slug}?from=${checkIn}&to=${out}`} className="mt-3 inline-flex min-h-[40px] items-center text-sm font-medium text-gold hover:underline">
         Plan these dates in {city} →

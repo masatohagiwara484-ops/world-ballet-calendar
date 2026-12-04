@@ -20,7 +20,8 @@ import {
   Smartphone,
   ExternalLink,
 } from 'lucide-react'
-import { tripBundle, type BundleKey, type TripContext } from '@/lib/affiliate'
+import { tripBundle, type BundleKey, type PartnerOption, type TripContext } from '@/lib/affiliate'
+import PartnerChoice from './PartnerChoice'
 
 const ICONS: Record<BundleKey, typeof Building2> = {
   hotels: Building2,
@@ -40,6 +41,9 @@ interface Step {
   Icon: typeof Building2
   external: boolean
   sponsored: boolean
+  /** Partner steps: the sites offered for this need (PartnerChoice). */
+  options?: PartnerOption[]
+  title?: string
 }
 
 export interface TicketsStep {
@@ -74,6 +78,13 @@ function StepLink({
   className: string
   children: ReactNode
 }) {
+  if (step.options) {
+    return (
+      <PartnerChoice options={step.options} need={step.key} title={step.title ?? step.label} className={`w-full text-left ${className}`}>
+        {children}
+      </PartnerChoice>
+    )
+  }
   if (!step.external) {
     return (
       <Link href={step.href} className={className}>
@@ -120,8 +131,10 @@ export default function TripBundleStrip({
     steps.push({
       key: link.key,
       label: link.label,
-      sub: link.partner,
+      sub: link.options.map((o) => o.name).join(' · '),
       href: link.href,
+      options: link.options,
+      title: `${link.label} · ${ctx.city}`,
       Icon: ICONS[link.key],
       external: true,
       sponsored: true,
