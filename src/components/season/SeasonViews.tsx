@@ -214,12 +214,13 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
     lng: l.lng,
     startDate,
     endDate,
+    placement: 'cal-trips',
   })
   const hop = (a: TripLeg, b: TripLeg, km: number) => {
     const rail = regionOf(a.countryCode) === 'Europe' && regionOf(b.countryCode) === 'Europe' && km <= 900
     return rail
-      ? { label: `Train ${a.city} → ${b.city}`, href: trainsUrl({ city: b.city, country: b.country, startDate: b.checkIn }), partner: 'Trainline' }
-      : { label: `Flight ${a.city} → ${b.city}`, href: flightsUrl({ city: b.city, country: b.country, startDate: b.checkIn }), partner: 'Google Flights' }
+      ? { label: `Train ${a.city} → ${b.city}`, href: trainsUrl({ city: b.city, country: b.country, fromCity: a.city, fromCountry: a.country, startDate: b.checkIn, placement: 'cal-trips' }), partner: 'Trainline' }
+      : { label: `Flight ${a.city} → ${b.city}`, href: flightsUrl({ city: b.city, country: b.country, fromCity: a.city, fromCountry: a.country, startDate: b.checkIn }), partner: 'Google Flights' }
   }
 
   // The booking list, in the order you travel.

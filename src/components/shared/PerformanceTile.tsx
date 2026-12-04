@@ -6,8 +6,8 @@
 import Link from 'next/link'
 import { formatRange, formatShortDate } from './format'
 import { KIND_LABEL, ticketTarget } from './design'
-import { hotelsUrl } from '@/lib/affiliate'
-import { addDaysISO, todayISO } from '@/lib/dates'
+import { hotelsUrl, performanceStay } from '@/lib/affiliate'
+import { timezoneOf } from '@/lib/geo'
 import type { PerformanceWithCompany } from '@/lib/types'
 
 export default function PerformanceTile({
@@ -19,15 +19,14 @@ export default function PerformanceTile({
   dateStyle?: 'opening' | 'range'
 }) {
   const tt = ticketTarget(p, p.company)
-  const today = todayISO()
-  const checkIn = p.start_date > today ? p.start_date : today
+  // Dated to the next real night when the house has published them.
   const stay = hotelsUrl({
     city: p.company.city,
     country: p.company.country,
     lat: p.company.lat,
     lng: p.company.lng,
-    startDate: checkIn,
-    endDate: addDaysISO(checkIn, 2),
+    ...performanceStay(p, timezoneOf(p.company.city, p.company.country_code)),
+    placement: 'tile-stay',
   })
   return (
     <article className="h-full flex flex-col gap-1 p-4 bg-stage-elevated border border-[rgba(25,23,20,0.16)] rounded-[6px]">

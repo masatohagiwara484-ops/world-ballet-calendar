@@ -8,7 +8,7 @@ import { KIND_LABEL, bookingUrl, ticketTarget } from '@/components/shared/design
 import AddToCalendar from '@/components/shared/AddToCalendar'
 import PerformanceTile from '@/components/shared/PerformanceTile'
 import VenueMapLoader from '@/components/map/VenueMapLoader'
-import { tripBundle, hotelsUrl } from '@/lib/affiliate'
+import { tripBundle, hotelsUrl, performanceStay } from '@/lib/affiliate'
 import { addDaysISO, todayISO } from '@/lib/dates'
 import { citySlug } from '@/lib/cities'
 import { timezoneOf } from '@/lib/geo'
@@ -112,9 +112,12 @@ export default async function PerformancePage({ params }: Props) {
   const address = place.address
   const placeQuery = [venue, address ?? p.company.city, p.company.country].filter(Boolean).join(', ')
 
-  // The stay: two nights from the next performance (or the first day still ahead).
-  const checkIn = nights.next?.date ?? (p.start_date > today ? p.start_date : today)
-  const checkOut = addDaysISO(checkIn, 2)
+  // The stay: two nights from the next real performance (published nights
+  // first; else the run's start, or today at the venue once it is under way).
+  const { startDate: checkIn, endDate: checkOut } = performanceStay(
+    p,
+    timezoneOf(p.company.city, p.company.country_code)
+  )
   const ctx = {
     city: p.company.city,
     country: p.company.country,
@@ -122,6 +125,7 @@ export default async function PerformancePage({ params }: Props) {
     lng: p.company.lng,
     startDate: checkIn,
     endDate: checkOut,
+    placement: 'perf-desk',
   }
   const bundle = tripBundle(ctx)
   const journey = bundle.filter((b) => ['trains', 'flights', 'transfers', 'experiences'].includes(b.key))
@@ -585,7 +589,7 @@ export default async function PerformancePage({ params }: Props) {
             </p>
           </div>
           <a
-            href={hotelsUrl(ctx)}
+            href={hotelsUrl({ ...ctx, placement: 'perf-phonebar' })}
             target="_blank"
             rel="noopener noreferrer sponsored"
             className="h-12 px-4 inline-flex items-center rounded-full border border-ivory text-sm font-medium"
