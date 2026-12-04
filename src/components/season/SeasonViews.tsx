@@ -12,7 +12,8 @@ import clsx from 'clsx'
 import { format, parseISO } from 'date-fns'
 import { ArrowUpRight } from 'lucide-react'
 import { addDaysISO } from '@/lib/dates'
-import { flightsUrl, hotelsUrl, trainsUrl, type TripContext } from '@/lib/affiliate'
+import { partnerOptions, type PartnerOption, type TripContext } from '@/lib/affiliate'
+import PartnerChoice from '@/components/shared/PartnerChoice'
 import { KIND_LABEL } from '@/components/shared/design'
 import { formatRange } from '@/components/shared/format'
 import { citySlug, regionOf, timezoneOf } from '@/lib/geo'
@@ -32,7 +33,7 @@ import {
   type TripPlan,
   type TripReach,
 } from '@/lib/season'
-import { Disclosure, TicketLink, eyebrow, outline, partner, primary, short, stayRange, viewHref, type CalendarParams } from './shared'
+import { Disclosure, TicketLink, eyebrow, outline, primary, short, stayRange, viewHref, type CalendarParams } from './shared'
 
 const dayName = (iso: string) => format(parseISO(iso), 'EEE d MMM')
 
@@ -219,20 +220,22 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
   })
   const hop = (a: TripLeg, b: TripLeg, km: number) => {
     const rail = regionOf(a.countryCode) === 'Europe' && regionOf(b.countryCode) === 'Europe' && km <= 900
+    const leg: TripContext = { city: b.city, country: b.country, fromCity: a.city, fromCountry: a.country, startDate: b.checkIn, placement: 'cal-trips' }
     return rail
-      ? { label: `Train ${a.city} → ${b.city}`, href: trainsUrl({ city: b.city, country: b.country, fromCity: a.city, fromCountry: a.country, startDate: b.checkIn, placement: 'cal-trips' }), partner: 'Trainline' }
-      : { label: `Flight ${a.city} → ${b.city}`, href: flightsUrl({ city: b.city, country: b.country, fromCity: a.city, fromCountry: a.country, startDate: b.checkIn }), partner: 'Google Flights' }
+      ? { label: `Train ${a.city} → ${b.city}`, need: 'trains', options: partnerOptions('trains', leg) }
+      : { label: `Flight ${a.city} → ${b.city}`, need: 'flights', options: partnerOptions('flights', leg) }
   }
+  const names = (o: PartnerOption[]) => o.map((x) => x.name).join(' · ')
 
   // The booking list, in the order you travel.
-  const steps: { what: string; when: string; href: string; partner: string; primary?: boolean }[] = [
-    { what: `Flight to ${legs[0].city}`, when: dayName(legs[0].checkIn), href: flightsUrl(ctx(legs[0], legs[0].checkIn, legs[legs.length - 1].checkOut)), partner: 'Google Flights' },
+  const steps: { what: string; when: string; need: string; options: PartnerOption[]; primary?: boolean }[] = [
+    { what: `Flight to ${legs[0].city}`, when: dayName(legs[0].checkIn), need: 'flights', options: partnerOptions('flights', ctx(legs[0], legs[0].checkIn, legs[legs.length - 1].checkOut)) },
   ]
   legs.forEach((l, i) => {
-    steps.push({ what: `Hotel in ${l.city}`, when: `${stayRange(l.checkIn, l.checkOut)} · ${nights(l)} ${nights(l) === 1 ? 'night' : 'nights'}`, href: hotelsUrl(ctx(l)), partner: 'Booking.com', primary: true })
+    steps.push({ what: `Hotel in ${l.city}`, when: `${stayRange(l.checkIn, l.checkOut)} · ${nights(l)} ${nights(l) === 1 ? 'night' : 'nights'}`, need: 'hotels', options: partnerOptions('hotels', ctx(l)), primary: true })
     if (i < legs.length - 1) {
       const h = hop(l, legs[i + 1], hops[i])
-      steps.push({ what: h.label, when: dayName(legs[i + 1].checkIn), href: h.href, partner: h.partner })
+      steps.push({ what: h.label, when: dayName(legs[i + 1].checkIn), need: h.need, options: h.options })
     }
   })
 
@@ -254,12 +257,13 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
       {/* Night strip — each stay is its dated hotel search. */}
       <div className="mt-4 flex gap-1.5">
         {legs.map((l, i) => (
-          <a
+          <PartnerChoice
             key={l.slug}
-            href={hotelsUrl(ctx(l))}
-            {...partner}
+            options={partnerOptions('hotels', ctx(l))}
+            need="hotels"
+            title={`Hotels · ${l.city}, ${stayRange(l.checkIn, l.checkOut)}`}
             style={{ flexGrow: nights(l) }}
-            className={clsx('basis-0 min-w-0 rounded-[4px] px-3 py-2.5 transition-opacity hover:opacity-90', LEG_COLORS[i])}
+            className={clsx('basis-0 min-w-0 text-left rounded-[4px] px-3 py-2.5 transition-opacity hover:opacity-90', LEG_COLORS[i])}
           >
             <span className="block text-xs font-semibold opacity-85 truncate">
               {format(parseISO(l.checkIn), 'EEE d')} – {format(parseISO(l.checkOut), 'EEE d MMM')} · {nights(l)}n
@@ -267,7 +271,7 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
             <span className="inline-flex items-center gap-1 text-[15px] font-semibold truncate max-w-full">
               Stay in {l.city} <ArrowUpRight size={14} aria-hidden className="flex-shrink-0" />
             </span>
-          </a>
+          </PartnerChoice>
         ))}
       </div>
       <p className="mt-1.5 text-[11px] text-ivory/65">
@@ -314,11 +318,12 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
         <ol className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
           {steps.map((s, i) => (
             <li key={i}>
-              <a
-                href={s.href}
-                {...partner}
+              <PartnerChoice
+                options={s.options}
+                need={s.need}
+                title={`${s.what} · ${s.when}`}
                 className={clsx(
-                  'flex items-center gap-3 min-h-[60px] rounded-[6px] px-3 py-2 border transition-colors',
+                  'w-full text-left flex items-center gap-3 min-h-[60px] rounded-[6px] px-3 py-2 border transition-colors',
                   s.primary ? 'border-gold hover:bg-gold-pale' : 'border-[rgba(25,23,20,0.25)] hover:border-ivory hover:bg-stage-raised'
                 )}
               >
@@ -328,11 +333,11 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
                 <span className="flex-1 min-w-0">
                   <span className="block text-[15px] font-medium leading-tight">{s.what}</span>
                   <span className="block text-xs text-ivory/70">
-                    {s.when} · {s.partner}
+                    {s.when} · {names(s.options)}
                   </span>
                 </span>
                 <ArrowUpRight size={15} aria-hidden className="text-ivory/60 flex-shrink-0" />
-              </a>
+              </PartnerChoice>
             </li>
           ))}
         </ol>

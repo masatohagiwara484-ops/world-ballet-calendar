@@ -13,7 +13,9 @@ import clsx from 'clsx'
 import { ArrowUpRight } from 'lucide-react'
 import { formatRange } from './format'
 import { creditLine, KIND_LABEL, ticketTarget } from './design'
-import { hotelsUrl, performanceStay } from '@/lib/affiliate'
+import { partnerOptions, performanceStay } from '@/lib/affiliate'
+import PartnerChoice from './PartnerChoice'
+import PartnerNote from './PartnerNote'
 import { timezoneOf } from '@/lib/geo'
 import { hasConfirmedNights, nightsLabel } from '@/lib/nights'
 import type { PerformanceWithCompany } from '@/lib/types'
@@ -33,14 +35,16 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
   const venue = p.venue ?? p.company.venue
   const credit = showCredits ? creditLine(p) : null
   // Dated to the next real night when the house has published them.
-  const stay = hotelsUrl({
+  const stay = {
     city: p.company.city,
     country: p.company.country,
     lat: p.company.lat,
     lng: p.company.lng,
     ...performanceStay(p, timezoneOf(p.company.city, p.company.country_code)),
     placement: 'row-stay',
-  })
+  }
+  const stayOptions = partnerOptions('hotels', stay)
+  const stayTitle = `Hotels · ${p.company.city}, ${formatRange(stay.startDate!, stay.endDate!)}`
   // A run is not a show every night: say how many nights, or that they are
   // still to be confirmed by the house.
   const nightsNote = nightsLabel(p, timezoneOf(p.company.city, p.company.country_code))
@@ -84,14 +88,14 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
           </a>
         )}
         {showStay && (
-          <a
-            href={stay}
-            target="_blank"
-            rel="noopener noreferrer sponsored"
+          <PartnerChoice
+            options={stayOptions}
+            need="hotels"
+            title={stayTitle}
             className="min-h-[36px] inline-flex items-center text-sm font-medium text-gold underline underline-offset-4 whitespace-nowrap"
           >
             Stay nearby
-          </a>
+          </PartnerChoice>
         )}
       </div>
     </li>
@@ -99,6 +103,11 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
 }
 
 /** The list wrapper every PerformanceRow sits in: an ink rule on top. */
-export function PerformanceList({ children }: { children: React.ReactNode }) {
-  return <ol className="border-t border-ivory">{children}</ol>
+export function PerformanceList({ children, hideNote }: { children: React.ReactNode; hideNote?: boolean }) {
+  return (
+    <>
+      <ol className="border-t border-ivory">{children}</ol>
+      {!hideNote && <PartnerNote />}
+    </>
+  )
 }

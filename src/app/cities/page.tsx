@@ -4,7 +4,8 @@ import { ArrowUpRight } from 'lucide-react'
 import clsx from 'clsx'
 import { CITY_REGIONS, getCityRows, type CityRegion } from '@/lib/cities'
 import { cityTripContext } from '@/lib/trips'
-import { hotelsUrl } from '@/lib/affiliate'
+import { partnerOptions } from '@/lib/affiliate'
+import PartnerChoice from '@/components/shared/PartnerChoice'
 import { formatShortDate } from '@/components/shared/format'
 
 export const revalidate = 3600
@@ -103,7 +104,7 @@ export default async function CitiesPage({ searchParams }: Props) {
             <span className="w-[214px] text-right">Plan</span>
           </div>
           {shown.map(({ city, upcoming, nextOpening }) => {
-            const hotels = hotelsUrl({ ...cityTripContext(city), placement: 'cities-index' })
+            const hotels = partnerOptions('hotels', { ...cityTripContext(city), placement: 'cities-index' })
             return (
               <div
                 key={city.slug}
@@ -138,14 +139,14 @@ export default async function CitiesPage({ searchParams }: Props) {
                   >
                     What&rsquo;s on
                   </Link>
-                  <a
-                    href={hotels}
-                    target="_blank"
-                    rel="noopener noreferrer sponsored"
+                  <PartnerChoice
+                    options={hotels}
+                    need="hotels"
+                    title={`Hotels · ${city.name}`}
                     className="flex-1 md:flex-none h-11 px-5 inline-flex items-center justify-center gap-1.5 rounded-full border border-ivory text-sm font-medium hover:bg-stage-deep transition-colors"
                   >
                     Stay <ArrowUpRight size={14} aria-hidden />
-                  </a>
+                  </PartnerChoice>
                 </div>
               </div>
             )

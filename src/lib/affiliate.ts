@@ -83,21 +83,44 @@ const AIRALO_REF = env(process.env.NEXT_PUBLIC_AIRALO_REF)
 // var still overrides each one.
 const TP_MARKER = env(process.env.NEXT_PUBLIC_TP_MARKER) ?? '816769'
 const TP_TRS = env(process.env.NEXT_PUBLIC_TP_TRS) ?? '611458'
-type TpBrand = 'booking' | 'tiqets' | 'trainline' | 'welcomepickups' | 'airalo'
+type TpBrand = 'booking' | 'tiqets' | 'trainline' | 'welcomepickups' | 'airalo' | 'gettransfer' | 'yesim' | 'klook'
+// Program ids from links the owner generated in the dashboard (2026-12-04).
 const TP_PROGRAM: Record<TpBrand, { p?: string; campaign?: string }> = {
   booking: { p: env(process.env.NEXT_PUBLIC_TP_P_BOOKING), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_BOOKING) },
-  // Tiqets — from the owner's generated link (2026-12-04): p=2074, campaign_id=89.
   tiqets: {
     p: env(process.env.NEXT_PUBLIC_TP_P_TIQETS) ?? '2074',
     campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_TIQETS) ?? '89',
   },
   trainline: { p: env(process.env.NEXT_PUBLIC_TP_P_TRAINLINE), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_TRAINLINE) },
   welcomepickups: {
-    p: env(process.env.NEXT_PUBLIC_TP_P_WELCOME_PICKUPS),
-    campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_WELCOME_PICKUPS),
+    p: env(process.env.NEXT_PUBLIC_TP_P_WELCOME_PICKUPS) ?? '8919',
+    campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_WELCOME_PICKUPS) ?? '627',
   },
-  airalo: { p: env(process.env.NEXT_PUBLIC_TP_P_AIRALO), campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_AIRALO) },
+  airalo: {
+    p: env(process.env.NEXT_PUBLIC_TP_P_AIRALO) ?? '8310',
+    campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_AIRALO) ?? '541',
+  },
+  gettransfer: {
+    p: env(process.env.NEXT_PUBLIC_TP_P_GETTRANSFER) ?? '4439',
+    campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_GETTRANSFER) ?? '147',
+  },
+  yesim: {
+    p: env(process.env.NEXT_PUBLIC_TP_P_YESIM) ?? '5998',
+    campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_YESIM) ?? '224',
+  },
+  klook: {
+    p: env(process.env.NEXT_PUBLIC_TP_P_KLOOK) ?? '4110',
+    campaign: env(process.env.NEXT_PUBLIC_TP_CAMPAIGN_KLOOK) ?? '137',
+  },
 }
+
+/**
+ * Kiwi.com (flights) — only a Travelpayouts SHORT link exists so far (the
+ * dashboard could not make the long form). It earns, but always opens Kiwi's
+ * own start page: no city, no dates. Swap for a dated deep link once the long
+ * form (its `p`) is known.
+ */
+const KIWI_SHORT_LINK = env(process.env.NEXT_PUBLIC_KIWI_LINK) ?? 'https://kiwi.tpo.lv/WeFdCrzp'
 
 /** True when this brand earns through Travelpayouts. */
 function viaTp(brand: TpBrand): boolean {
@@ -220,13 +243,20 @@ export function trainsUrl(ctx: TripContext): string {
   return earn('trainline', qs ? `${base}?${qs}` : base, Boolean(TRAINLINE_PID), ctx.placement)
 }
 
-/** Airport transfer (Welcome Pickups) — arrival without friction. Their site
- *  has no search page to deep-link into, so this opens the home page. */
+/** Welcome Pickups city pages seen live ("/vienna/"); any other city opens the
+ *  home page, never a guessed path. */
+const WELCOME_PICKUPS_CITIES = new Set(['paris', 'london', 'vienna', 'new-york'])
+
+/** Airport transfer (Welcome Pickups) — arrival without friction. */
 export function transfersUrl(ctx: TripContext): string {
+  const slug = citySlug(ctx.city)
+  const base = WELCOME_PICKUPS_CITIES.has(slug)
+    ? `https://www.welcomepickups.com/${slug}/`
+    : 'https://www.welcomepickups.com/'
   const params = new URLSearchParams()
   if (WELCOME_PICKUPS_REF) params.set('ref', WELCOME_PICKUPS_REF)
   const qs = params.toString()
-  const url = `https://www.welcomepickups.com/${qs ? `?${qs}` : ''}`
+  const url = qs ? `${base}?${qs}` : base
   return earn('welcomepickups', url, Boolean(WELCOME_PICKUPS_REF), ctx.placement)
 }
 
@@ -247,6 +277,27 @@ export function esimUrl(ctx: TripContext): string {
   if (AIRALO_REF) params.set('rc', AIRALO_REF)
   const qs = params.toString()
   return earn('airalo', qs ? `${base}?${qs}` : base, Boolean(AIRALO_REF), ctx.placement)
+}
+
+/** Airport transfer offers from local drivers (GetTransfer) — start page. */
+export function getTransferUrl(ctx: TripContext): string {
+  return earn('gettransfer', 'https://gettransfer.com/', false, ctx.placement)
+}
+
+/** Tours, passes and tickets (Klook) — the city's search. Strongest in Asia. */
+export function klookUrl(ctx: TripContext): string {
+  const params = new URLSearchParams({ query: ctx.city })
+  return earn('klook', `https://www.klook.com/en-US/search/result/?${params.toString()}`, false, ctx.placement)
+}
+
+/** Travel eSIM plans (Yesim) — start page; the country is chosen there. */
+export function yesimUrl(ctx: TripContext): string {
+  return earn('yesim', 'https://yesim.tech/', false, ctx.placement)
+}
+
+/** Flights (Kiwi.com) — the short link, undated (see KIWI_SHORT_LINK). */
+export function kiwiUrl(): string {
+  return KIWI_SHORT_LINK
 }
 
 /**
@@ -294,6 +345,202 @@ export type BundleKey =
   | 'attractions'
   | 'esim'
 
+/* --------------------------------------------------------------------------
+ * Partner choices — every travel button offers the traveller a few sites for
+ * THAT need (hotels → hotel sites, never an eSIM), at most four, each already
+ * set to the city and dates. To add or drop a site: one entry in PROVIDERS.
+ * ------------------------------------------------------------------------ */
+
+export type PartnerCategory = 'hotels' | 'flights' | 'trains' | 'transfers' | 'experiences' | 'esim'
+
+/** How far a link carries the trip: the dates, the city/country, or only the
+ *  partner's start page (the traveller picks the rest there). */
+export type LinkPrecision = 'dated' | 'place' | 'start'
+
+export interface PartnerOption {
+  id: string
+  name: string
+  /** One line in our own words — never the partner's tagline. */
+  note: string
+  href: string
+  precision: LinkPrecision
+  /** Commission-bearing (an affiliate id or program is configured). */
+  live: boolean
+}
+
+/** At most this many sites per need — a choice, not a wall of links. */
+export const MAX_CHOICES = 4
+
+const ASIA = new Set(['Japan', 'Hong Kong', 'China', 'South Korea', 'Korea', 'Singapore', 'Taiwan', 'Thailand'])
+
+interface Provider {
+  id: string
+  name: string
+  category: PartnerCategory
+  /** Our own words; may depend on what the link actually carries. */
+  note: string | ((ctx: TripContext) => string)
+  live: () => boolean
+  precision: (ctx: TripContext) => LinkPrecision
+  build: (ctx: TripContext) => string
+  /** Sort key within its category — lower first. May depend on the place. */
+  rank: (ctx: TripContext) => number
+}
+
+const isAsia = (ctx: TripContext) => ASIA.has(ctx.country)
+
+const PROVIDERS: Provider[] = [
+  // Hotels
+  {
+    id: 'booking',
+    name: 'Booking.com',
+    category: 'hotels',
+    note: (c) => (c.startDate ? 'Hotels and apartments, on your dates' : 'Hotels and apartments in the city'),
+    live: () => PARTNER_STATUS.booking,
+    precision: (c) => (c.startDate ? 'dated' : 'place'),
+    build: hotelsUrl,
+    rank: () => 1,
+  },
+  // Flights — Google Flights is a stand-in until a dated flights partner arrives.
+  {
+    id: 'google-flights',
+    name: 'Google Flights',
+    category: 'flights',
+    note: (c) => (c.startDate ? 'Compare airlines on your dates' : 'Compare airlines to the city'),
+    live: () => false,
+    precision: (c) => (c.startDate ? 'dated' : 'place'),
+    build: flightsUrl,
+    rank: () => 1,
+  },
+  {
+    id: 'kiwi',
+    name: 'Kiwi.com',
+    category: 'flights',
+    note: 'Routes that join separate airlines',
+    live: () => PARTNER_STATUS.kiwi,
+    precision: () => 'start',
+    build: () => kiwiUrl(),
+    rank: () => 2,
+  },
+  // Rail
+  {
+    id: 'trainline',
+    name: 'Trainline',
+    category: 'trains',
+    note: 'Rail and coach tickets across Europe',
+    live: () => PARTNER_STATUS.trainline,
+    precision: (c) => (trainsUrl(c).includes('/train-times/') ? 'place' : 'start'),
+    build: trainsUrl,
+    rank: () => 1,
+  },
+  // Airport transfer
+  {
+    id: 'welcomepickups',
+    name: 'Welcome Pickups',
+    category: 'transfers',
+    note: 'A driver meets you at arrivals, fixed price',
+    live: () => PARTNER_STATUS.welcomepickups,
+    precision: (c) => (WELCOME_PICKUPS_CITIES.has(citySlug(c.city)) ? 'place' : 'start'),
+    build: transfersUrl,
+    rank: () => 1,
+  },
+  {
+    id: 'gettransfer',
+    name: 'GetTransfer',
+    category: 'transfers',
+    note: 'Compare offers from local drivers',
+    live: () => PARTNER_STATUS.gettransfer,
+    precision: () => 'start',
+    build: getTransferUrl,
+    rank: () => 2,
+  },
+  // Things to do
+  {
+    id: 'getyourguide',
+    name: 'GetYourGuide',
+    category: 'experiences',
+    note: 'Tours and tickets in the city',
+    live: () => PARTNER_STATUS.getyourguide,
+    precision: () => 'place',
+    build: experiencesUrl,
+    rank: (c) => (isAsia(c) ? 2 : 1),
+  },
+  {
+    id: 'tiqets',
+    name: 'Tiqets',
+    category: 'experiences',
+    note: 'Museum and attraction tickets',
+    live: () => PARTNER_STATUS.tiqets,
+    precision: () => 'place',
+    build: attractionsUrl,
+    rank: () => 3,
+  },
+  {
+    id: 'klook',
+    name: 'Klook',
+    category: 'experiences',
+    note: 'Passes, tours and tickets',
+    live: () => PARTNER_STATUS.klook,
+    precision: () => 'place',
+    build: klookUrl,
+    // Owner, 2026-12-04: first in Asian cities, last elsewhere.
+    rank: (c) => (isAsia(c) ? 0 : 9),
+  },
+  // eSIM
+  {
+    id: 'airalo',
+    name: 'Airalo',
+    category: 'esim',
+    note: 'A travel eSIM, installed before you fly',
+    live: () => PARTNER_STATUS.airalo,
+    precision: (c) => (AIRALO_COUNTRY.has(c.country) ? 'place' : 'start'),
+    build: esimUrl,
+    rank: () => 1,
+  },
+  {
+    id: 'yesim',
+    name: 'Yesim',
+    category: 'esim',
+    note: 'Travel eSIM plans, country by country',
+    live: () => PARTNER_STATUS.yesim,
+    precision: () => 'start',
+    build: yesimUrl,
+    rank: () => 2,
+  },
+]
+
+/** A link's sub-id names the surface AND the site: "perf-desk_klook". */
+function withSite(ctx: TripContext, id: string): TripContext {
+  // Trim the surface name, never the site, so the 40-char sub-id keeps both.
+  return ctx.placement ? { ...ctx, placement: `${ctx.placement.slice(0, 39 - id.length)}_${id}` } : ctx
+}
+
+/**
+ * The sites offered for one need, best first, at most MAX_CHOICES. `lead`
+ * moves one site to the front (the "Museums & attractions" step leads with
+ * Tiqets). Links that carry the place or dates come before start-page links.
+ */
+export function partnerOptions(category: PartnerCategory, ctx: TripContext, lead?: string): PartnerOption[] {
+  const weight: Record<LinkPrecision, number> = { dated: 0, place: 0, start: 100 }
+  return PROVIDERS.filter((p) => p.category === category)
+    .map((p) => {
+      const precision = p.precision(ctx)
+      return {
+        order: (p.id === lead ? -1000 : 0) + weight[precision] + p.rank(ctx),
+        option: {
+          id: p.id,
+          name: p.name,
+          note: typeof p.note === 'function' ? p.note(ctx) : p.note,
+          href: p.build(withSite(ctx, p.id)),
+          precision,
+          live: p.live(),
+        },
+      }
+    })
+    .sort((a, b) => a.order - b.order)
+    .slice(0, MAX_CHOICES)
+    .map((x) => x.option)
+}
+
 export interface BundleLink {
   key: BundleKey
   label: string
@@ -301,6 +548,8 @@ export interface BundleLink {
   href: string
   /** True when this partner's affiliate id is configured (commission-bearing). */
   live: boolean
+  /** Every site offered for this step (the first is `href`/`partner`). */
+  options: PartnerOption[]
 }
 
 /** Per-partner affiliate state — drives the /partners status board. */
@@ -311,62 +560,41 @@ export const PARTNER_STATUS = {
   trainline: Boolean(TRAINLINE_PID) || viaTp('trainline'),
   welcomepickups: Boolean(WELCOME_PICKUPS_REF) || viaTp('welcomepickups'),
   airalo: Boolean(AIRALO_REF) || viaTp('airalo'),
-  flights: false, // deep link only — no flights affiliate program yet
+  gettransfer: viaTp('gettransfer'),
+  yesim: viaTp('yesim'),
+  klook: viaTp('klook'),
+  kiwi: Boolean(KIWI_SHORT_LINK),
+  flights: false, // Google Flights stand-in — Kiwi.com earns, undated, beside it
 } as const
+
+/** `skip`: sites another step already offers (the tours step lists GetYourGuide;
+ *  the attractions step need not repeat it). */
+const BUNDLE_CATEGORY: Record<BundleKey, { category: PartnerCategory; lead?: string; skip?: string[] }> = {
+  hotels: { category: 'hotels' },
+  experiences: { category: 'experiences' },
+  flights: { category: 'flights' },
+  trains: { category: 'trains' },
+  transfers: { category: 'transfers' },
+  attractions: { category: 'experiences', lead: 'tiqets', skip: ['getyourguide'] },
+  esim: { category: 'esim' },
+}
 
 /** The full travel bundle for a trip context, in itinerary order:
  *  stay → do → fly → rail → arrive → see → connect. Surfaces that want a
  *  shorter strip filter by key (TripBundleStrip `keys` prop). */
 export function tripBundle(ctx: TripContext): BundleLink[] {
-  return [
-    {
-      key: 'hotels',
-      label: 'Hotels near the venue',
-      partner: 'Booking.com',
-      href: hotelsUrl(ctx),
-      live: PARTNER_STATUS.booking,
-    },
-    {
-      key: 'experiences',
-      label: 'Tours & experiences',
-      partner: 'GetYourGuide',
-      href: experiencesUrl(ctx),
-      live: PARTNER_STATUS.getyourguide,
-    },
-    {
-      key: 'flights',
-      label: 'Flights to the city',
-      partner: 'Google Flights',
-      href: flightsUrl(ctx),
-      live: PARTNER_STATUS.flights,
-    },
-    {
-      key: 'trains',
-      label: 'Trains between cities',
-      partner: 'Trainline',
-      href: trainsUrl(ctx),
-      live: PARTNER_STATUS.trainline,
-    },
-    {
-      key: 'transfers',
-      label: 'Airport transfer',
-      partner: 'Welcome Pickups',
-      href: transfersUrl(ctx),
-      live: PARTNER_STATUS.welcomepickups,
-    },
-    {
-      key: 'attractions',
-      label: 'Museums & attractions',
-      partner: 'Tiqets',
-      href: attractionsUrl(ctx),
-      live: PARTNER_STATUS.tiqets,
-    },
-    {
-      key: 'esim',
-      label: 'Travel eSIM',
-      partner: 'Airalo',
-      href: esimUrl(ctx),
-      live: PARTNER_STATUS.airalo,
-    },
+  const steps: { key: BundleKey; label: string }[] = [
+    { key: 'hotels', label: 'Hotels near the venue' },
+    { key: 'experiences', label: 'Tours & experiences' },
+    { key: 'flights', label: 'Flights to the city' },
+    { key: 'trains', label: 'Trains between cities' },
+    { key: 'transfers', label: 'Airport transfer' },
+    { key: 'attractions', label: 'Museums & attractions' },
+    { key: 'esim', label: 'Travel eSIM' },
   ]
+  return steps.map(({ key, label }) => {
+    const { category, lead, skip } = BUNDLE_CATEGORY[key]
+    const options = partnerOptions(category, ctx, lead).filter((o) => !skip?.includes(o.id))
+    return { key, label, partner: options[0].name, href: options[0].href, live: options[0].live, options }
+  })
 }

@@ -39,6 +39,17 @@ async function main() {
     placement: 'perf-desk',
   }
   const url = (s: string) => new URL(s)
+  /** The partner URL inside a Travelpayouts redirect (or the URL itself). */
+  const inner = (s: string) => {
+    const u = url(s)
+    return u.hostname === 'tp.media' ? u.searchParams.get('u')! : s
+  }
+  const tp = (s: string, p: string, campaign: string) => {
+    const u = url(s)
+    assert.equal(u.origin + u.pathname, 'https://tp.media/r', s)
+    for (const [k, v] of Object.entries({ marker: '816769', trs: '611458', p, campaign_id: campaign }))
+      assert.equal(u.searchParams.get(k), v, `${k} in ${s}`)
+  }
   const all = (ctx: typeof vienna) => [
     a.hotelsUrl(ctx),
     a.experiencesUrl(ctx),
@@ -80,7 +91,17 @@ async function main() {
     assert.equal(tin.searchParams.get('partner'), null)
     // A brand with no program id stays a plain link even with the marker built in.
     assert.equal(url(a.hotelsUrl(vienna)).hostname, 'www.booking.com')
-    assert.equal(a.transfersUrl(vienna), 'https://www.welcomepickups.com/')
+
+    // Programs the owner generated links for (2026-12-04) earn out of the box.
+    tp(a.transfersUrl(vienna), '8919', '627')
+    assert.equal(inner(a.transfersUrl(vienna)), 'https://www.welcomepickups.com/vienna/')
+    assert.equal(inner(a.transfersUrl({ city: 'Tokyo', country: 'Japan' })), 'https://www.welcomepickups.com/')
+    tp(a.esimUrl(vienna), '8310', '541')
+    tp(a.getTransferUrl(vienna), '4439', '147')
+    tp(a.yesimUrl(vienna), '5998', '224')
+    tp(a.klookUrl(vienna), '4110', '137')
+    assert.equal(url(inner(a.klookUrl(vienna))).searchParams.get('query'), 'Vienna')
+    assert.equal(a.kiwiUrl(), 'https://kiwi.tpo.lv/WeFdCrzp')
 
     // Trains: a route page only with an origin, both ends Trainline countries.
     assert.equal(a.trainsUrl(vienna), 'https://www.thetrainline.com/')
@@ -110,15 +131,58 @@ async function main() {
     assert.ok(decodeURIComponent(a.flightsUrl(vienna)).includes('on 2026-12-18 through 2026-12-20'))
 
     // eSIM: country page for covered countries, home page otherwise.
-    assert.equal(a.esimUrl(vienna), 'https://www.airalo.com/austria-esim')
-    assert.equal(a.esimUrl({ city: 'New York', country: 'United States' }), 'https://www.airalo.com/united-states-esim')
-    assert.equal(a.esimUrl({ city: 'Moscow', country: 'Russia' }), 'https://www.airalo.com/')
+    assert.equal(inner(a.esimUrl(vienna)), 'https://www.airalo.com/austria-esim')
+    assert.equal(inner(a.esimUrl({ city: 'New York', country: 'United States' })), 'https://www.airalo.com/united-states-esim')
+    assert.equal(inner(a.esimUrl({ city: 'Moscow', country: 'Russia' })), 'https://www.airalo.com/')
 
-    // Status board: only GYG earns.
+    // Status board: every brand with an id earns; Booking/Trainline/flights not yet.
     assert.deepEqual(
-      Object.entries(a.PARTNER_STATUS).filter(([, v]) => v).map(([k]) => k),
-      ['getyourguide', 'tiqets']
+      Object.entries(a.PARTNER_STATUS).filter(([, v]) => !v).map(([k]) => k),
+      ['booking', 'trainline', 'flights']
     )
+
+    // Partner choices: one need per list, at most four, no mixing.
+    const cats = ['hotels', 'flights', 'trains', 'transfers', 'experiences', 'esim'] as const
+    for (const c of cats) {
+      const opts = a.partnerOptions(c, vienna)
+      assert.ok(opts.length >= 1 && opts.length <= a.MAX_CHOICES, `${c}: ${opts.length}`)
+      assert.equal(new Set(opts.map((o) => o.id)).size, opts.length, `${c}: duplicate site`)
+      for (const o of opts) {
+        assert.equal(url(o.href).protocol, 'https:')
+        assert.ok(['dated', 'place', 'start'].includes(o.precision), `${o.id}: precision`)
+        assert.equal(typeof o.live, 'boolean', `${o.id}: live`)
+      }
+      // A long placement still ends in the site, after the 40-char cap.
+      const long = a.partnerOptions(c, { ...vienna, placement: 'x'.repeat(60) })
+      for (const o of long) {
+        const sub = url(o.href).searchParams.get('sub_id') ?? url(o.href).searchParams.get('cmp') ?? url(o.href).searchParams.get('label')
+        if (sub) assert.ok(sub.length <= 40 && sub.endsWith(`_${o.id}`), `${o.id}: ${sub}`)
+      }
+    }
+    const ids = (c: (typeof cats)[number], ctx: import('../src/lib/affiliate').TripContext = vienna, lead?: string) => a.partnerOptions(c, ctx, lead).map((o) => o.id)
+    assert.deepEqual(ids('esim'), ['airalo', 'yesim'])
+    assert.deepEqual(ids('transfers'), ['welcomepickups', 'gettransfer'])
+    assert.deepEqual(ids('flights'), ['google-flights', 'kiwi'], 'the dated link leads; undated Kiwi second')
+    assert.deepEqual(ids('hotels'), ['booking'])
+    // Klook: first in Asia, last elsewhere; the attractions step leads with Tiqets.
+    assert.deepEqual(ids('experiences'), ['getyourguide', 'tiqets', 'klook'])
+    assert.deepEqual(ids('experiences', { city: 'Tokyo', country: 'Japan' }), ['klook', 'getyourguide', 'tiqets'])
+    assert.deepEqual(ids('experiences', vienna, 'tiqets'), ['tiqets', 'getyourguide', 'klook'])
+    // Each site's sub-id names the surface and the site.
+    const k = a.partnerOptions('experiences', vienna).find((o) => o.id === 'klook')!
+    assert.equal(url(k.href).searchParams.get('sub_id'), 'perf-desk_klook')
+    assert.equal(url(a.partnerOptions('experiences', vienna)[0].href).searchParams.get('cmp'), 'perf-desk_getyourguide')
+    // The bundle keeps its old shape: href/partner = the first choice.
+    for (const b of a.tripBundle(vienna)) {
+      assert.equal(b.href, b.options[0].href)
+      assert.equal(b.partner, b.options[0].name)
+    }
+    // The attractions step does not repeat the tours step's GetYourGuide.
+    const bundle = Object.fromEntries(a.tripBundle(vienna).map((b) => [b.key, b.options.map((o) => o.id)]))
+    assert.deepEqual(bundle.attractions, ['tiqets', 'klook'])
+    assert.deepEqual(bundle.experiences, ['getyourguide', 'tiqets', 'klook'])
+    // Dates carried into the hotel choice.
+    assert.equal(url(a.partnerOptions('hotels', vienna)[0].href).searchParams.get('checkin'), '2026-12-18')
 
     // Stay dating: next published night, not the run's first date.
     const now = new Date('2026-12-12T12:00:00Z')
@@ -167,6 +231,7 @@ async function main() {
     assert.equal(h.searchParams.get('aid'), '111')
     assert.equal(h.searchParams.get('label'), 'perf-desk')
     assert.equal(url(a.attractionsUrl(vienna)).searchParams.get('partner'), 'tq')
+    assert.equal(url(a.transfersUrl(vienna)).hostname, 'www.welcomepickups.com', 'direct ref is never wrapped')
     assert.equal(url(a.transfersUrl(vienna)).searchParams.get('ref'), 'wp')
     assert.equal(url(a.esimUrl(vienna)).searchParams.get('rc'), 'ar')
     assert.equal(url(a.trainsUrl(vienna)).searchParams.get('partnerId'), 'tl')

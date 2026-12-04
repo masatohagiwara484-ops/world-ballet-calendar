@@ -20,7 +20,8 @@ import {
   Smartphone,
   ExternalLink,
 } from 'lucide-react'
-import { tripBundle, type BundleKey, type TripContext } from '@/lib/affiliate'
+import { tripBundle, type BundleKey, type PartnerOption, type TripContext } from '@/lib/affiliate'
+import PartnerChoice from './PartnerChoice'
 
 const ICONS: Record<BundleKey, typeof Building2> = {
   hotels: Building2,
@@ -40,6 +41,9 @@ interface Step {
   Icon: typeof Building2
   external: boolean
   sponsored: boolean
+  /** Partner steps: the sites offered for this need (PartnerChoice). */
+  options?: PartnerOption[]
+  title?: string
 }
 
 export interface TicketsStep {
@@ -74,6 +78,13 @@ function StepLink({
   className: string
   children: ReactNode
 }) {
+  if (step.options) {
+    return (
+      <PartnerChoice options={step.options} need={step.key} title={step.title ?? step.label} className={`w-full text-left ${className}`}>
+        {children}
+      </PartnerChoice>
+    )
+  }
   if (!step.external) {
     return (
       <Link href={step.href} className={className}>
@@ -120,8 +131,10 @@ export default function TripBundleStrip({
     steps.push({
       key: link.key,
       label: link.label,
-      sub: link.partner,
+      sub: link.options.map((o) => o.name).join(' · '),
       href: link.href,
+      options: link.options,
+      title: `${link.label} · ${ctx.city}`,
       Icon: ICONS[link.key],
       external: true,
       sponsored: true,
@@ -182,22 +195,22 @@ function StepCard({ step, index }: { step: Step; index: number }) {
   const { Icon } = step
   return (
     <StepLink step={step} className="glass-card specular rounded-glass p-6 block group">
-      <div className="flex items-start justify-between mb-5">
+      <span className="flex items-start justify-between mb-5">
         <span className="font-serif text-gold-deep/60 text-2xl leading-none tabular-nums">
           {String(index + 1).padStart(2, '0')}
         </span>
         <Icon size={20} className="text-gold-deep" />
-      </div>
-      <p className="text-ivory text-base font-medium leading-snug mb-1 group-hover:text-gold transition-colors">
+      </span>
+      <span className="block text-ivory text-base font-medium leading-snug mb-1 group-hover:text-gold transition-colors">
         {step.label}
-      </p>
-      <p className="text-ivory/45 text-[11px] tracking-[0.12em] uppercase flex items-center gap-1.5">
+      </span>
+      <span className="text-ivory/45 text-[11px] tracking-[0.12em] uppercase flex items-center gap-1.5">
         {step.sub}
         <ExternalLink
           size={11}
           className="text-ivory/30 group-hover:text-gold-deep transition-colors"
         />
-      </p>
+      </span>
     </StepLink>
   )
 }
