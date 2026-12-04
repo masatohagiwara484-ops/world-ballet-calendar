@@ -55,6 +55,8 @@ async function main(): Promise<void> {
   // "Recent" = the last 24 hours: a full crawl takes well under an hour, and the
   // review normally follows the same day.
   const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  // Publish exactly what this run listed: nights a crawl touches after this moment wait.
+  const listedAt = new Date().toISOString()
 
   const client = getWriter()
   if (!client) {
@@ -215,7 +217,7 @@ async function main(): Promise<void> {
   const withheld = describeHidden(hidden)
   console.log(`✅ Published ${publishIds.length} row(s)${withheld ? `, withheld ${withheld}` : ''}.`)
   // Nights of every run that is live now, through the shared night guard.
-  const nightResult = await publishNightsFor(client, ids)
+  const nightResult = await publishNightsFor(client, ids, { notAfter: listedAt })
   const nightLine = describeNightPublish(nightResult)
   if (nightLine) console.log(`🌙 Nights: ${nightLine}.`)
   console.log('   They appear on the live site at the next revalidate (≤1h) or after a redeploy.')

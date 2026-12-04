@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { hasNightIn, isPastNight, nightState, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
-import { guardNight, planNightSync, nightHash, toFields, type StoredNight } from '../src/lib/night-review'
+import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
 import { toCast, toNightStatus, toTime } from './scrapers/normalize'
 import type { PerformanceNight } from '../src/lib/types'
 
@@ -197,6 +197,29 @@ t('a pending night no longer listed is deleted; a rejected night re-proposed onl
   ], opts)
   assert.equal(plan.deletes.length, 1)
   assert.equal(plan.updates.length, 0, 'same as the rejected version: not proposed again')
+})
+
+t('a curtain moved on a live night (19:30 → 19:00) is a change, not a cancellation + new night', () => {
+  const live = [stored({ date: '2026-12-12' }), stored({ date: '2026-12-14' })]
+  const plan = planNightSync('p-x', [incoming('2026-12-12', '19:00'), incoming('2026-12-14', '19:30')], live, opts)
+  assert.equal(plan.inserts.length, 0)
+  assert.equal(plan.counts.removed, 0)
+  assert.equal(plan.counts.changed, 1)
+  assert.equal((plan.updates[0].patch.pending_change as { start_time: string }).start_time, '19:00')
+})
+
+t('a staged change or removal the owner rejected is not asked again', () => {
+  const cast = { cast: [{ role: 'Clara', name: 'A. Dancer' }] }
+  const proposal = toFields(incoming('2026-12-12', '19:30', cast), opts.sourceUrl)
+  const live = [
+    stored({ date: '2026-12-12', rejected_hash: proposal.content_hash }),
+    stored({ date: '2026-12-13' }),
+    stored({ date: '2026-12-14' }),
+  ]
+  live[2].rejected_hash = removedMarker(live[2].content_hash)
+  const plan = planNightSync('p-x', [incoming('2026-12-12', '19:30', cast), incoming('2026-12-13', '19:30')], live, opts)
+  assert.equal(plan.updates.length, 0, 'rejected cast change and rejected removal both stay quiet')
+  assert.equal(plan.counts.removed, 0)
 })
 
 t('night guard: outside the run, odd curtain, crowded date are withheld', () => {

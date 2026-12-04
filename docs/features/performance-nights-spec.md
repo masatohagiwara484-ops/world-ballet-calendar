@@ -142,7 +142,12 @@ create index on performance_nights (date);
 a published night is staged in `pending_change` and the live row keeps showing
 until approval; a vanished future night is staged as `{status:'cancelled'}`; if
 > 50 % of a run's future nights vanish in one crawl they are held. Vanished
-*pending* nights are simply deleted. All of it lives in `src/lib/night-review.ts`
+*pending* nights are simply deleted. Migration `013_night_privacy.sql` (applied)
+gives anon/authenticated column-level SELECT on the public night fields only (RLS
+filters rows, not columns, so a staged change on a live row stayed readable), and
+adds `rejected_hash` so a rejected change or removal is never re-proposed. An
+approval publishes only nights untouched since its digest was sent; a changed
+curtain time on a date with one vanished night is a change, not a cancellation. All of it lives in `src/lib/night-review.ts`
 (`planNightSync`, `guardNight`, `publishNightsFor`, `rejectNightsFor`), called by
 the crawl (`syncNights` in `scripts/ingest/state.ts`), Telegram, the terminal
 and auto-approve alike. Auto-approve only adds nights to brand-new runs. The

@@ -236,7 +236,7 @@ through the same guard — nothing is only-approvable from one surface.
 ### Nights & cast (performance_nights)
 
 Every crawl also stages the **individual nights** (date, local time, status,
-principal cast) of each run — needs migrations 010 + 012. They follow the same
+principal cast) of each run — needs migrations 010, 012 and 013. They follow the same
 gate: new nights wait as `pending`; a change to a published night is stored as
 `pending_change` beside the live row (the site keeps showing the approved
 version); a published night that disappears from the house's page becomes a

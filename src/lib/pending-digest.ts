@@ -24,10 +24,11 @@ import { describeAwaiting, runsWithAwaitingNights } from './night-review'
 
 /** Every field the digest and the Details view need, in one read. */
 export const PENDING_COLUMNS =
-  'id, company_slug, title, kind, start_date, end_date, venue, price_range, ticket_url, affiliate_url, confidence, change_kind, source_url'
+  'id, company_slug, title, kind, start_date, end_date, venue, price_range, ticket_url, affiliate_url, confidence, change_kind, source_url, review_status'
 
 export interface PendingRow {
   id: string
+  review_status?: string
   company_slug: string
   title: string
   kind: string
@@ -166,6 +167,8 @@ async function recordPendingBatch(
     telegram_message_id: string | null
     performance_ids: string[]
     counts: Record<string, number>
+    /** Refreshed on every re-send of the standing batch: the moment its rows were read. */
+    created_at: string
   }
 ): Promise<void> {
   const { error } = await client
@@ -185,6 +188,8 @@ export async function pushPendingDigests(
   chatId: string,
   opts: { slug?: string; limit?: number } = {}
 ): Promise<PushResult> {
+  // What the digests show is read NOW; an approval publishes no night a crawl touched after this.
+  const shownAt = new Date().toISOString()
   const rows = await fetchPending(client, opts.slug)
   const byCompany = groupByCompany(rows)
   const runId = `manual-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`
@@ -228,6 +233,7 @@ export async function pushPendingDigests(
         telegram_message_id: messageId,
         performance_ids: list.map((r) => r.id),
         counts,
+        created_at: shownAt,
       })
       result.sent += 1
     } catch (err) {

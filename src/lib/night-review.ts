@@ -37,6 +37,9 @@ export interface StoredNight {
   review_status: 'pending' | 'published' | 'rejected'
   change_kind: 'new' | 'changed' | 'removed' | null
   pending_change: Partial<NightFields> | null
+  /** A staged change the owner rejected (its content_hash, or `removed:<live hash>`) — never re-proposed. */
+  rejected_hash?: string | null
+  updated_at?: string
 }
 
 /** The fields a crawl may set or change on a night. */
@@ -53,7 +56,10 @@ export interface NightFields {
 }
 
 export const STORED_NIGHT_COLUMNS =
-  'id, performance_id, date, start_time, status, venue, ticket_url, cast_members, cast_announced_on, note, source_url, content_hash, review_status, change_kind, pending_change'
+  'id, performance_id, date, start_time, status, venue, ticket_url, cast_members, cast_announced_on, note, source_url, content_hash, review_status, change_kind, pending_change, rejected_hash, updated_at'
+
+/** The marker a rejected removal leaves, tied to the live version it would have cancelled. */
+export const removedMarker = (liveHash: string) => `removed:${liveHash}`
 
 /** HH:MM from "19:30" or "19:30:00"; null stays null. */
 const hm = (t: string | null | undefined) => (t ? t.slice(0, 5) : null)
@@ -138,14 +144,21 @@ export function planNightSync(
   }
   const byKey = new Map(stored.map((s) => [key(s.date, s.start_time), s]))
   const matched = new Set<string>()
+  const incomingKeys = new Set(incoming.map((n) => key(n.date, n.start_time)))
 
   for (const n of incoming) {
     const f = toFields(n, opts.sourceUrl)
     let s = byKey.get(key(f.date, f.start_time))
-    // The house added a curtain time to a night we stored untimed: same night.
-    if (!s && f.start_time) {
-      const untimed = byKey.get(key(f.date, null))
-      if (untimed && !matched.has(untimed.id) && !incoming.some((m) => m.date === f.date && !m.start_time)) s = untimed
+    // Same date, different curtain (19:30 → 19:00, or a time added to an untimed
+    // night): if exactly one stored night that date has no counterpart on the
+    // page and exactly one new night appeared that date, it is the SAME night
+    // changing time — never a cancellation plus a new night.
+    if (!s) {
+      const orphans = stored.filter(
+        (x) => x.date === f.date && !matched.has(x.id) && !incomingKeys.has(key(x.date, x.start_time))
+      )
+      const newcomers = incoming.filter((m) => m.date === f.date && !byKey.has(key(m.date, m.start_time)))
+      if (orphans.length === 1 && newcomers.length === 1) s = orphans[0]
     }
     if (!s) {
       plan.inserts.push({ ...f, performance_id: performanceId, review_status: 'pending', change_kind: 'new' })
@@ -164,6 +177,8 @@ export function planNightSync(
     if (s.review_status === 'published') {
       // Live night: stage the change, never touch what the site shows.
       if (s.pending_change && (s.pending_change as NightFields).content_hash === f.content_hash) continue
+      // The owner already said no to exactly this version.
+      if (s.rejected_hash === f.content_hash) continue
       plan.updates.push({ id: s.id, patch: { pending_change: f, change_kind: 'changed' } })
       plan.counts.changed += 1
       if (castChanged) plan.counts.cast += 1
@@ -183,7 +198,13 @@ export function planNightSync(
   // listings — so only nights still ahead count as removed.
   const gone = stored.filter((s) => !matched.has(s.id) && s.date >= opts.today)
   const liveAhead = stored.filter((s) => s.review_status === 'published' && s.status !== 'cancelled' && s.date >= opts.today)
-  const liveGone = gone.filter((s) => s.review_status === 'published' && s.status !== 'cancelled' && s.change_kind !== 'removed')
+  const liveGone = gone.filter(
+    (s) =>
+      s.review_status === 'published' &&
+      s.status !== 'cancelled' &&
+      s.change_kind !== 'removed' &&
+      s.rejected_hash !== removedMarker(s.content_hash)
+  )
   for (const s of gone) if (s.review_status === 'pending') plan.deletes.push(s.id)
   if (liveGone.length && liveGone.length > liveAhead.length * MAX_REMOVAL_SHARE && liveGone.length > 1) {
     plan.counts.removalsHeld = liveGone.length
@@ -271,8 +292,16 @@ export function describeNightPublish(r: NightPublishResult): string {
 export async function publishNightsFor(
   client: SupabaseClient,
   performanceIds: string[],
-  now: Date = new Date()
+  opts: {
+    now?: Date
+    /**
+     * Approve exactly what was shown: a night a later crawl touched after this
+     * moment (the digest's send time) is left waiting for the next digest.
+     */
+    notAfter?: string | null
+  } = {}
 ): Promise<NightPublishResult> {
+  const now = opts.now ?? new Date()
   const result: NightPublishResult = { published: 0, applied: 0, removed: 0, hidden: [] }
   if (!performanceIds.length) return result
   const { data: runs, error: runErr } = await client
@@ -293,7 +322,9 @@ export async function publishNightsFor(
     return result
   }
   const nights = (data ?? []) as unknown as StoredNight[]
-  const awaiting = nights.filter((n) => n.review_status === 'pending' || n.pending_change)
+  const cutoff = opts.notAfter ? Date.parse(opts.notAfter) : NaN
+  const seen = (n: StoredNight) => !Number.isFinite(cutoff) || !n.updated_at || Date.parse(n.updated_at) <= cutoff
+  const awaiting = nights.filter((n) => (n.review_status === 'pending' || n.pending_change) && seen(n))
 
   // Post-approval state of every night, to count crowded dates.
   const final = (n: StoredNight) => ({ ...n, ...(n.pending_change ?? {}) }) as StoredNight
@@ -307,13 +338,15 @@ export async function publishNightsFor(
   const stamp = now.toISOString()
   const publishNew: string[] = []
   const rejectNew: string[] = []
-  const clearStaged: string[] = []
+  const clearStaged: { id: string; rejected: string }[] = []
   const patches: { id: string; patch: Record<string, unknown> }[] = []
 
   for (const n of awaiting) {
     const run = runById.get(n.performance_id)!
     const f = final(n)
-    const reason = f.status === 'cancelled' ? null : guardNight(run, f, perDate.get(`${n.performance_id}|${f.date}`) ?? 0)
+    // A cancelled night never crowds a date, but its date must still be real and inside the run.
+    const sameDate = f.status === 'cancelled' ? 0 : perDate.get(`${n.performance_id}|${f.date}`) ?? 0
+    const reason = guardNight(run, f.status === 'cancelled' ? { date: f.date, start_time: null } : f, sameDate)
     if (n.review_status === 'pending') {
       if (reason) {
         rejectNew.push(n.id)
@@ -323,34 +356,62 @@ export async function publishNightsFor(
       }
     } else if (n.pending_change) {
       if (reason) {
-        clearStaged.push(n.id)
+        clearStaged.push({ id: n.id, rejected: stagedHash(n) })
         result.hidden.push({ id: n.id, reason })
       } else {
-        patches.push({ id: n.id, patch: { ...n.pending_change, pending_change: null, change_kind: null, last_verified: stamp } })
+        // The live row becomes the approved version — its hash too, so a later
+        // crawl compares against what is now on the site (a relisted night
+        // reopens a cancellation instead of matching the old hash forever).
+        patches.push({
+          id: n.id,
+          patch: {
+            ...n.pending_change,
+            content_hash: nightHash(f),
+            pending_change: null,
+            change_kind: null,
+            rejected_hash: null,
+            last_verified: stamp,
+          },
+        })
         if (n.change_kind === 'removed') result.removed += 1
         else result.applied += 1
       }
     }
   }
 
+  // Count only what actually landed — a receipt must never claim a write that failed.
   if (publishNew.length) {
-    await client
+    const { data: done, error: e } = await client
       .from('performance_nights')
       .update({ review_status: 'published', change_kind: null, last_verified: stamp })
       .in('id', publishNew)
       .eq('review_status', 'pending')
-    result.published = publishNew.length
+      .select('id')
+    result.published = e ? 0 : done?.length ?? 0
   }
   if (rejectNew.length) {
     await client.from('performance_nights').update({ review_status: 'rejected', change_kind: null }).in('id', rejectNew).eq('review_status', 'pending')
   }
-  if (clearStaged.length) {
-    await client.from('performance_nights').update({ pending_change: null, change_kind: null }).in('id', clearStaged)
+  for (const c of clearStaged) {
+    await client
+      .from('performance_nights')
+      .update({ pending_change: null, change_kind: null, rejected_hash: c.rejected })
+      .eq('id', c.id)
   }
   for (const p of patches) {
-    await client.from('performance_nights').update(p.patch).eq('id', p.id)
+    const { error: e } = await client.from('performance_nights').update(p.patch).eq('id', p.id)
+    if (e) {
+      if (p.patch.status === 'cancelled') result.removed -= 1
+      else result.applied -= 1
+    }
   }
   return result
+}
+
+/** What a rejected staged change is remembered as (so the next crawl does not re-propose it). */
+function stagedHash(n: StoredNight): string {
+  if (n.change_kind === 'removed') return removedMarker(n.content_hash)
+  return (n.pending_change as NightFields | null)?.content_hash ?? removedMarker(n.content_hash)
 }
 
 /** Reject the nights awaiting review for these runs: pending rows hidden, staged changes dropped. */
@@ -361,11 +422,19 @@ export async function rejectNightsFor(client: SupabaseClient, performanceIds: st
     .update({ review_status: 'rejected', change_kind: null })
     .in('performance_id', performanceIds)
     .eq('review_status', 'pending')
-  await client
+  // Staged changes to live nights: drop them AND remember the version refused,
+  // so the next crawl does not send the owner the same question again.
+  const { data } = await client
     .from('performance_nights')
-    .update({ pending_change: null, change_kind: null })
+    .select(STORED_NIGHT_COLUMNS)
     .in('performance_id', performanceIds)
     .not('pending_change', 'is', null)
+  for (const n of (data ?? []) as unknown as StoredNight[]) {
+    await client
+      .from('performance_nights')
+      .update({ pending_change: null, change_kind: null, rejected_hash: stagedHash(n) })
+      .eq('id', n.id)
+  }
 }
 
 /** Runs with nights awaiting review (new nights or staged changes), optionally for one company. */

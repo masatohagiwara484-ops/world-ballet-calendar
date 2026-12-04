@@ -76,6 +76,8 @@ interface BatchRow {
   telegram_chat_id: string | null
   telegram_message_id: string | null
   counts: Record<string, number>
+  /** When this digest was (last) sent — approval publishes nothing a crawl touched after it. */
+  created_at: string
 }
 
 /** Runs of clean human approvals before a source earns auto-approve. */
@@ -174,8 +176,8 @@ const toDetailRows = (rows: PendingRow[]): DetailRow[] =>
  * Show what awaits review in each run's NIGHTS: a live run whose only change is
  * in its nights reads as a 🌙 line ("3 nights to add") instead of its old kind.
  */
-async function withNightNotes(client: SupabaseClient, rows: PendingRow[]): Promise<PendingRow[]> {
-  const awaiting = await runsWithAwaitingNights(client)
+async function withNightNotes(client: SupabaseClient, rows: PendingRow[], companySlug: string): Promise<PendingRow[]> {
+  const awaiting = await runsWithAwaitingNights(client, companySlug)
   if (!rows.some((r) => awaiting.has(r.id))) return rows
   const { data } = await client.from('performances').select('id, review_status').in('id', rows.map((r) => r.id))
   const live = new Set(((data ?? []) as { id: string; review_status: string }[]).filter((d) => d.review_status === 'published').map((d) => d.id))
@@ -295,7 +297,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const { data: batchData } = await client
     .from('ingest_batches')
-    .select('id, company_slug, run_id, performance_ids, telegram_chat_id, telegram_message_id, counts')
+    .select('id, company_slug, run_id, performance_ids, telegram_chat_id, telegram_message_id, counts, created_at')
     .eq('id', batchId)
     .maybeSingle()
   const batch = batchData as BatchRow | null
@@ -316,7 +318,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // --- Read-only views: Details / back to Summary. No DB writes, no decision. ---
   if (action === 'detail' || action === 'summary') {
-    const rows = await withNightNotes(client, await loadBatchRows(client, ids))
+    const rows = await withNightNotes(client, await loadBatchRows(client, ids), batch.company_slug)
     const name = companyName(batch.company_slug)
     const sourceUrl = rows.find((r) => r.source_url)?.source_url ?? undefined
 
@@ -361,7 +363,9 @@ export async function POST(req: NextRequest): Promise<Response> {
     // The guard decides what actually goes live: cancellations, implausible dates
     // and non-performance rows are HIDDEN, never published — identical rules to
     // `npm run review:pending -- --publish`.
-    const rows = await loadBatchRows(client, ids)
+    // A run already live whose only change is in its nights is not a run-level
+    // change: keep it out of the run guard, the "now live" count and follower alerts.
+    const rows = (await loadBatchRows(client, ids)).filter((r) => r.review_status !== 'published')
     const { publishIds, hideIds, hidden } = partitionForPublish(rows)
 
     if (hideIds.length) {
@@ -384,7 +388,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
     // Nights follow their runs through the shared night guard (night-review.ts):
     // only runs that are live after this approval get their nights published.
-    const nightResult = await publishNightsFor(client, ids)
+    const nightResult = await publishNightsFor(client, ids, { notAfter: batch.created_at })
     await client.from('ingest_batches').update({ status: 'approved' }).eq('id', batchId)
     await adjustTrust(client, batch.company_slug, true)
     // Hidden rows need revalidation TOO: a confirmed cancellation was usually

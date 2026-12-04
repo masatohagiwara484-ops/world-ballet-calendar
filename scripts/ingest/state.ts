@@ -401,7 +401,10 @@ export async function syncNights(
       continue
     }
     const c = plan.counts
-    if (c.added || c.changed || c.removed || c.cast || c.removalsHeld) changed.set(run.id, c)
+    // Held removals stage nothing, so there is nothing to approve: warn, don't
+    // queue a digest line whose approval would do nothing (or block auto-approve).
+    if (c.removalsHeld) console.warn(`  ! ${run.id}: ${c.removalsHeld} published nights missing from the page — held, nothing staged (check the crawl)`)
+    if (c.added || c.changed || c.removed || c.cast) changed.set(run.id, c)
   }
   return changed
 }
