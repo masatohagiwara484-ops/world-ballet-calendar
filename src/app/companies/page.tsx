@@ -8,7 +8,7 @@ export const revalidate = 3600
 export const metadata: Metadata = {
   title: 'Companies',
   description:
-    'Explore the world&rsquo;s great ballet and opera companies — from the Royal Ballet to the Paris Opéra, the Bolshoi to the Met. Filter by type and country.',
+    'Explore the world’s great ballet and opera companies — from the Royal Ballet to the Paris Opéra, the Bolshoi to the Met. Filter by type and country.',
 }
 
 export default async function CompaniesPage() {

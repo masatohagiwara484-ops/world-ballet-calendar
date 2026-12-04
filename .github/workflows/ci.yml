@@ -57,5 +57,9 @@ jobs:
       - name: Affiliate links self-test
         run: npm run affiliate:selftest
 
+      # The weekly Instagram pack: nights rules on every slide + 1080×1350 render.
+      - name: Social pack self-test
+        run: npm run social:selftest
+
       - name: Production build
         run: npm run build
