@@ -5,6 +5,21 @@
 -- =============================================
 
 -- -------------------------
+-- SAFETY GUARD (added 2026-12-04)
+-- This file DROPS companies/performances (cascading to every table that
+-- references them, e.g. performance_nights) and the shared updated_at
+-- function (cascading to every trigger). It is only for an EMPTY database.
+-- On a database that already holds data it stops here and changes nothing.
+-- -------------------------
+do $$
+begin
+  if to_regclass('public.performances') is not null
+     and exists (select 1 from public.performances limit 1) then
+    raise exception 'Refusing to run %: it would delete every company and performance. This database already has data — run only the newer migrations.', '001';
+  end if;
+end $$;
+
+-- -------------------------
 -- CLEANUP (drop old tables if they exist)
 -- -------------------------
 
