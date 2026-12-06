@@ -27,6 +27,7 @@
     "telegram:setwebhook": "npx tsx scripts/ingest/telegram-setwebhook.ts",
     "telegram:selftest": "npx tsx scripts/ingest/telegram-selftest.ts",
     "search:selftest": "npx tsx scripts/search-selftest.ts",
+    "calendar:selftest": "npx tsx scripts/calendar-selftest.ts",
     "nights:selftest": "npx tsx scripts/nights-selftest.ts",
     "affiliate:selftest": "npx tsx scripts/affiliate-selftest.ts",
     "clean:published": "npx tsx scripts/ingest/clean-published.ts",

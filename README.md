@@ -116,6 +116,7 @@ The complete `npm run` script list (canonical — keep in sync with `package.jso
 | `audit:nights [-- --slug <s>]` | Read-only coverage of per-night data: upcoming runs with nights / times / cast, and nights awaiting review |
 | `nights:selftest` | Performance-night rules (past/remaining, stay nights, venue timezone) every view uses (runs in CI) |
 | `search:selftest` | Typeahead ranking — prefixes first, cities before companies, no noise from one letter (runs in CI) |
+| `calendar:selftest` | Day-by-day calendar — dots only on published nights, runs without nights listed apart, grid and ranges (runs in CI) |
 | `affiliate:selftest` | Partner links with no ids / direct ids / Travelpayouts, and hotel dating to the next night (offline; setup: `docs/AFFILIATE_SETUP.md`) |
 | `discover:feeds` / `inspect:feed` | Probe houses for official iCal/RSS/JSON feeds · inspect one feed |
 | `inspect:dump` | Inspect a saved ingest HTML dump |
@@ -125,7 +126,7 @@ The complete `npm run` script list (canonical — keep in sync with `package.jso
 
 Ops runbook for the ingestion commands: [`docs/INGESTION_SETUP.md`](./docs/INGESTION_SETUP.md).
 Every PR runs CI (`.github/workflows/ci.yml`): lint → `validate:data` →
-`ingest:selftest` → `telegram:selftest` → `nights:selftest` → `search:selftest` → build.
+`ingest:selftest` → `telegram:selftest` → `nights:selftest` → `search:selftest` → `calendar:selftest` → build.
 
 ## Documentation
 

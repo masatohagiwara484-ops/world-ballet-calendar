@@ -56,6 +56,9 @@ jobs:
       - name: Search self-test
         run: npm run search:selftest
 
+      - name: Calendar self-test
+        run: npm run calendar:selftest
+
       # Partner links: plain links with no ids, one site per click, choices
       # per need (max 4, never mixed), sub ids per placement.
       - name: Affiliate links self-test

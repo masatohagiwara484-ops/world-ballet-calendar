@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
+import { opensCalendarDrawer } from '@/lib/day-calendar'
 
 /**
  * Site-wide motion — slow and soft (owner, 2026-12-06).
@@ -36,6 +37,8 @@ function internalTarget(e: MouseEvent): URL | null {
   if (a.hasAttribute('download')) return null
   const url = new URL(a.href, location.href)
   if (url.origin !== location.origin) return null
+  // Calendar links open the drawer in place (CalendarDrawer) — no page change.
+  if (opensCalendarDrawer(a, url)) return null
   if (url.pathname === location.pathname && url.search === location.search) return null // same page or a #section
   return url
 }

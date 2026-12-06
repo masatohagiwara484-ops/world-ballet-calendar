@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import GradientArt from '@/components/shared/GradientArt'
 import type { JournalArticle } from '@/data/journal'
 
 /** An editorial card for a Journal article in the index grid. */
@@ -9,13 +8,6 @@ export default function ArticleCard({ article: a }: { article: JournalArticle })
       href={`/journal/${a.slug}`}
       className="group glass-card specular block overflow-hidden rounded-glass h-full"
     >
-      <GradientArt
-        seed={a.heroSeed}
-        title={a.title}
-        badge={a.category}
-        className="aspect-[16/10] w-full"
-        monogramClassName="text-6xl"
-      />
       <div className="p-6">
         <p className="text-gold text-[10px] tracking-[0.3em] uppercase mb-3">
           {a.category} · {a.readingTime}

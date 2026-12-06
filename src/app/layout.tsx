@@ -5,6 +5,7 @@ import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
 import MotionProvider from '@/components/motion/MotionProvider'
 import StageEffects from '@/components/motion/StageEffects'
+import CalendarDrawer from '@/components/calendar/CalendarDrawer'
 import NewsletterPopup from '@/components/audience/NewsletterPopup'
 import { SITE_URL, SITE_NAME } from '@/lib/site'
 import { TP_DRIVE_SRC } from '@/lib/affiliate'
@@ -102,6 +103,7 @@ export default function RootLayout({
           <Footer />
         </MotionProvider>
         <StageEffects />
+        <CalendarDrawer />
         <NewsletterPopup />
         {/* Travelpayouts Drive — affiliate network site script (see TP_DRIVE_SRC). */}
         {TP_DRIVE_SRC && <Script src={TP_DRIVE_SRC} strategy="afterInteractive" data-cmp-ab="2" />}
