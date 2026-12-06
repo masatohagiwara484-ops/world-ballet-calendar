@@ -3,10 +3,8 @@ import { getPerformances } from '@/lib/data'
 import { todayISO } from '@/lib/dates'
 import { CITY_REGIONS, type CityRegion } from '@/lib/geo'
 import { prepareRuns, type KindFilter } from '@/lib/season'
-import { slimRun } from '@/lib/day-calendar'
+import { isISODate, slimRun } from '@/lib/day-calendar'
 import DayCalendar from '@/components/calendar/DayCalendar'
-
-export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: 'Calendar — ballet & opera, day by day',
@@ -16,7 +14,6 @@ export const metadata: Metadata = {
 }
 
 type SP = Record<string, string | undefined>
-const ISO = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * The calendar as a page — the drawer's shareable, bookmarkable twin
@@ -30,8 +27,8 @@ export default async function CalendarDaysPage({ searchParams }: { searchParams:
   const kind: KindFilter = searchParams.kind === 'ballet' || searchParams.kind === 'opera' ? searchParams.kind : 'all'
   const region = (CITY_REGIONS as string[]).includes(searchParams.region ?? '') ? (searchParams.region as CityRegion) : ''
   const city = runs.some((r) => r.company.city === searchParams.city) ? searchParams.city! : ''
-  const from = ISO.test(searchParams.from ?? '') ? searchParams.from : undefined
-  const to = ISO.test(searchParams.to ?? '') ? searchParams.to : undefined
+  const from = isISODate(searchParams.from) ? searchParams.from : undefined
+  const to = isISODate(searchParams.to) ? searchParams.to : undefined
 
   return (
     <main className="min-h-screen pt-24 md:pt-28 pb-24 px-4 md:px-8">

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import {
   daysWithNights,
   filterRuns,
+  isISODate,
   monthGrid,
   nightIndex,
   quickRange,
@@ -81,6 +82,11 @@ t('quick ranges and labels', () => {
   assert.deepEqual(quickRange('next-week', '2026-12-06'), { from: '2026-12-07', to: '2026-12-13' })
   assert.equal(selectionLabel({ from: '2026-12-06', to: '2026-12-06' }), 'Sunday 6 December 2026')
   assert.equal(selectionLabel({ from: '2026-12-29', to: '2027-01-04' }), '29 December 2026 – 4 January 2027')
+})
+
+t('only real dates are accepted from a URL', () => {
+  assert.ok(isISODate('2026-12-06'))
+  assert.ok(!isISODate('2026-13-01') && !isISODate('2027-02-30') && !isISODate('2026-1-1') && !isISODate(undefined))
 })
 
 console.log(`✓ calendar self-test passed (${passed} checks)`)

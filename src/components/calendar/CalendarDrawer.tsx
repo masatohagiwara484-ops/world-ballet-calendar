@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import clsx from 'clsx'
 import DayCalendar from './DayCalendar'
-import { CALENDAR_PATH } from '@/lib/day-calendar'
+import Link from 'next/link'
+import { CALENDAR_OPEN_EVENT, opensCalendarDrawer } from '@/lib/day-calendar'
 import type { Run } from '@/lib/season'
 
 /**
@@ -14,13 +15,15 @@ import type { Run } from '@/lib/season'
  * The runs load once, on first open (/api/calendar-runs, hourly).
  */
 
-export const CALENDAR_OPEN_EVENT = 'premiere:calendar-open'
-
 type Data = { today: string; runs: Run[] }
 let cache: Promise<Data | null> | null = null
 const load = () =>
   (cache ??= fetch('/api/calendar-runs')
-    .then((r) => (r.ok ? (r.json() as Promise<Data>) : null))
+    .then((r) => {
+      if (r.ok) return r.json() as Promise<Data>
+      cache = null // a bad response is retried on the next open
+      return null
+    })
     .catch(() => {
       cache = null
       return null
@@ -34,9 +37,19 @@ export default function CalendarDrawer() {
   const [failed, setFailed] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLElement | null>(null)
+  const navigated = useRef(false)
 
-  const show = useCallback(() => {
-    opener.current = document.activeElement as HTMLElement | null
+  const show = useCallback((trigger: HTMLElement) => {
+    // Return focus to something that stays on screen: the menu toggle or tab
+    // whose (soon closed) menu held the link, else the link itself.
+    const menu = trigger.closest('#tab-sheet, [id^="menu-"]')
+    opener.current =
+      (menu?.id === 'tab-sheet'
+        ? document.querySelector<HTMLElement>('nav[aria-label="Sections"] [aria-controls="tab-sheet"]')
+        : menu
+          ? document.querySelector<HTMLElement>(`[aria-controls="${menu.id}"]`)
+          : null) ?? trigger
+    navigated.current = false
     setMounted(true)
     setOpen(true)
     setFailed(false)
@@ -53,12 +66,9 @@ export default function CalendarDrawer() {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!a || a.hasAttribute('data-calendar-page') || (a.target && a.target !== '_self')) return
-      const url = new URL(a.href, location.href)
-      if (url.origin !== location.origin || url.pathname !== CALENDAR_PATH) return
-      if (location.pathname === CALENDAR_PATH) return
+      if (!a || !opensCalendarDrawer(a, new URL(a.href, location.href))) return
       e.preventDefault()
-      show()
+      show(a)
     }
     window.addEventListener('click', onClick, true)
     return () => {
@@ -67,14 +77,33 @@ export default function CalendarDrawer() {
     }
   }, [show])
 
-  // Leaving the page (a Details link) closes it.
-  useEffect(() => setOpen(false), [pathname])
+  // Leaving the page (a Details link) closes it — focus stays with the new page.
+  useEffect(() => {
+    navigated.current = true
+    setOpen(false)
+  }, [pathname])
 
   // While open: Escape closes, the page behind does not scroll, focus moves in and back.
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !(e.target as Element)?.closest?.('[role="listbox"]')) setOpen(false)
+      // Keep Tab inside the dialog.
+      if (e.key === 'Tab' && panel.current) {
+        const items = [...panel.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]')].filter(
+          (el) => el.offsetParent !== null
+        )
+        if (!items.length) return
+        const first = items[0]
+        const last = items[items.length - 1]
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
     }
     document.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
@@ -83,9 +112,14 @@ export default function CalendarDrawer() {
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prev
-      opener.current?.focus?.()
+      if (!navigated.current) opener.current?.focus?.()
     }
   }, [open])
+
+  // The loading screen's close button gives way to the calendar's: keep focus inside.
+  useEffect(() => {
+    if (open && data) panel.current?.querySelector<HTMLElement>('button[aria-label="Close calendar"]')?.focus()
+  }, [open, data])
 
   if (!mounted) return null
 
@@ -108,7 +142,7 @@ export default function CalendarDrawer() {
         className={clsx(
           'fixed inset-y-0 right-0 z-[71] w-full md:w-[min(1080px,94vw)] bg-stage md:border-l md:border-ivory overflow-y-auto md:overflow-hidden',
           'transition-[transform,visibility] motion-reduce:transition-none',
-          open ? 'translate-x-0 duration-[700ms] ease-soft' : 'translate-x-full invisible duration-out ease-soft-in'
+          open ? 'translate-x-0 duration-in ease-soft' : 'translate-x-full invisible duration-out ease-soft-in'
         )}
       >
         {data ? (
@@ -126,9 +160,9 @@ export default function CalendarDrawer() {
             <p className="eyebrow">Calendar</p>
             <p className="mt-4 font-serif text-2xl">{failed ? 'The calendar could not load.' : 'Opening the season…'}</p>
             {failed && (
-              <a href={CALENDAR_PATH} data-calendar-page className="mt-3 inline-block underline underline-offset-4">
+              <Link href="/calendar/days" data-calendar-page className="mt-3 inline-block underline underline-offset-4">
                 Open the calendar page
-              </a>
+              </Link>
             )}
           </div>
         )}

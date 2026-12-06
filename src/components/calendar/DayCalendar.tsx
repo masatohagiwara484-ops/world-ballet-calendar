@@ -101,7 +101,11 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
   // Mouse drag ends anywhere on the page.
   useEffect(() => {
     const up = () => {
-      if (drag.current?.moved) justDragged.current = true
+      if (drag.current?.moved || justDragged.current) {
+        // Swallow only the click this release produces (if any reaches a day).
+        justDragged.current = true
+        setTimeout(() => (justDragged.current = false), 0)
+      }
       drag.current = null
     }
     window.addEventListener('mouseup', up)
@@ -125,12 +129,20 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
   }
 
   const moveFocus = (from: string, by: number) => {
-    const next = addDaysISO(from, by)
+    let next = addDaysISO(from, by)
+    if (next < today) next = today
     if (next.slice(0, 7) !== month.slice(0, 7)) setMonth(`${next.slice(0, 7)}-01`)
     requestAnimationFrame(() => grid.current?.querySelector<HTMLButtonElement>(`[data-day="${next}"]`)?.focus())
   }
 
   const weeks = monthGrid(month)
+  // One day in the visible month takes Tab: the selection, else today, else the 1st.
+  const tabDay =
+    sel.from.slice(0, 7) === month.slice(0, 7)
+      ? sel.from
+      : today.slice(0, 7) === month.slice(0, 7)
+        ? today
+        : `${month.slice(0, 7)}-01`
   const canPrev = month > `${today.slice(0, 7)}-01`
   const filtersActive = filters.kind !== 'all' || !!filters.region || !!filters.city
 
@@ -223,7 +235,10 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setRangeMode((v) => !v)}
+            onClick={() => {
+              setRangeMode((v) => !v)
+              setAnchor(null)
+            }}
             aria-pressed={rangeMode}
             className={clsx(chip(rangeMode), 'mr-2')}
           >
@@ -288,7 +303,7 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
                         disabled={past}
                         aria-pressed={inSel}
                         aria-label={`${dayHeading(day)}${n ? `, ${n} ${n === 1 ? 'performance' : 'performances'}` : ''}`}
-                        tabIndex={day === sel.from ? 0 : -1}
+                        tabIndex={day === tabDay ? 0 : -1}
                         onMouseDown={(e) => {
                           if (past || e.button !== 0) return
                           if (e.shiftKey) {

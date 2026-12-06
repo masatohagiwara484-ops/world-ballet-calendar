@@ -14,6 +14,30 @@ import type { KindFilter, Run } from './season'
 import type { PerformanceNight } from './types'
 
 export const CALENDAR_PATH = '/calendar/days'
+/** Fired when the calendar drawer opens — menus and sheets under it close. */
+export const CALENDAR_OPEN_EVENT = 'premiere:calendar-open'
+
+/** A real calendar date "YYYY-MM-DD" (rejects 2026-13-01, 2027-02-30). */
+export function isISODate(v: string | undefined | null): v is string {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+}
+
+/**
+ * Does this link click open the calendar drawer in place? (Shared by the
+ * drawer, which opens, and MotionProvider, which then skips its page fade.)
+ */
+export function opensCalendarDrawer(a: HTMLAnchorElement, url: URL): boolean {
+  return (
+    url.origin === location.origin &&
+    url.pathname === CALENDAR_PATH &&
+    location.pathname !== CALENDAR_PATH &&
+    !!document.documentElement.dataset.calendarDrawer &&
+    !a.hasAttribute('data-calendar-page') &&
+    (!a.target || a.target === '_self')
+  )
+}
 
 export interface DaySelection {
   from: string
