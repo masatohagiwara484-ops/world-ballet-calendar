@@ -88,6 +88,11 @@ Slow and soft, with a purpose (owner, 2026-12-06; CLAUDE.md §2.3).
 - **Panels:** `transition-[opacity,transform,visibility]` with `duration-in ease-soft`
   open and `duration-out ease-soft-in` closed, so they fade both ways. One-off
   panels use `animate-rise-in`, `animate-sheet-up` or `animate-soft-in`.
+- **Pattern C layer** (`StageEffects`, GSAP): the page headline rises out of a
+  line (clip + lift; `data-line` children rise one by one), the eyebrow and lede
+  settle after it; section titles (`main h2`) rise the same way on scroll, once;
+  reveals travel 32px over 0.9s; home numbers count up once (`CountUp`). No DOM
+  is split or rewritten.
 - No shimmer, glow or ambient loops. `prefers-reduced-motion` turns all of it off.
 
 ## 6. Monetisation surfaces

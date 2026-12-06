@@ -40,7 +40,8 @@ Quality is defined by our own standards, not by reference to other brands
    leave a little quicker (~0.35s), on one curve (tokens `duration-in/out`, `ease-soft`
    in `tailwind.config.ts`; `--dur-in/--ease-soft` in `globals.css`). Pages fade out and
    in, rows and cards rise in as they reach the screen (`data-reveal`), menus and
-   sheets fade both ways — `src/components/motion/MotionProvider.tsx`. Never decorative
+   sheets fade both ways — `src/components/motion/MotionProvider.tsx`; headlines and
+   section titles rise, numbers count up — `StageEffects.tsx`, `CountUp.tsx` (GSAP). Never decorative
    (no shimmer, glow or ambient loops). `prefers-reduced-motion` always respected.
 4. **Branded controls only.** No OS-native `<select>` or date inputs anywhere —
    use `src/components/ui/` (`Picker`, `Calendar`, `DateRangeField`).

@@ -246,6 +246,13 @@ html.motion [data-reveal] {
 html.motion [data-reveal][data-in] {
   transform: none;
 }
+/* Pattern C: rows and tiles travel further and settle slower. */
+html.motion.motion-c [data-reveal]:not([data-in]) {
+  transform: translateY(32px);
+}
+html.motion.motion-c [data-reveal] {
+  transition-duration: 900ms;
+}
 
 /* Scroll reveal */
 .reveal {
