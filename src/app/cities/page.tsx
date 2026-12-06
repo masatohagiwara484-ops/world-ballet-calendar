@@ -108,6 +108,7 @@ export default async function CitiesPage({ searchParams }: Props) {
             return (
               <div
                 key={city.slug}
+                data-reveal
                 className="grid grid-cols-[1fr_auto] md:grid-cols-[2fr_1fr_3fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]"
               >
                 <Link href={`/cities/${city.slug}`} className="group min-w-0">

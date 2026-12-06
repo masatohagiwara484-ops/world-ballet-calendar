@@ -36,8 +36,12 @@ Quality is defined by our own standards, not by reference to other brands
    surfaces with ink rules, Bodoni Moda (display) + Inter (UI). Tokens live in
    `tailwind.config.ts` (`stage`=paper, `ivory`=ink, `gold`=velvet) — the palette
    may still be tuned there. (Spec: `docs/DESIGN_SYSTEM.md`.)
-3. **Motion has purpose.** Short, functional transitions — animation supports the
-   function, never decorates it (no shimmer, glow or ambient loops). `prefers-reduced-motion` always respected.
+3. **Motion is slow and soft, and has purpose.** Things arrive in ~0.6s and settle,
+   leave a little quicker (~0.35s), on one curve (tokens `duration-in/out`, `ease-soft`
+   in `tailwind.config.ts`; `--dur-in/--ease-soft` in `globals.css`). Pages fade out and
+   in, rows and cards rise in as they reach the screen (`data-reveal`), menus and
+   sheets fade both ways — `src/components/motion/MotionProvider.tsx`. Never decorative
+   (no shimmer, glow or ambient loops). `prefers-reduced-motion` always respected.
 4. **Branded controls only.** No OS-native `<select>` or date inputs anywhere —
    use `src/components/ui/` (`Picker`, `Calendar`, `DateRangeField`).
 5. **Editorial voice, not aggregator voice.** Confident, restrained, a curator.

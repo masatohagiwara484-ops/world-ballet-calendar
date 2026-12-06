@@ -155,6 +155,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
           ))}
         </div>
 
+        <div key={`${view}-${kind}-${region ?? ''}`} className="motion-safe:animate-soft-in">
         {runs.length === 0 ? (
           <div className="border border-[rgba(25,23,20,0.16)] rounded-[6px] p-6 bg-stage-elevated">
             <p className="font-serif text-2xl">Nothing verified for this selection yet.</p>
@@ -172,6 +173,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
         ) : (
           <HeatmapView runs={runs.map(slim)} today={today} firstWeek={mondayOf(today)} params={params} />
         )}
+        </div>
 
         {view !== 'openings' && (
           <div className="mt-12 max-w-xl">

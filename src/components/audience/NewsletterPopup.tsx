@@ -160,7 +160,7 @@ export default function NewsletterPopup() {
       role="dialog"
       aria-modal="true"
       aria-label="Subscribe to The Première Edit"
-      className="fixed inset-0 z-[100] flex items-center justify-center px-5 py-8 motion-safe:animate-[fadeIn_0.3s_ease]"
+      className="fixed inset-0 z-[100] flex items-center justify-center px-5 py-8 motion-safe:animate-soft-in"
     >
       {/* Backdrop */}
       <button
@@ -171,7 +171,7 @@ export default function NewsletterPopup() {
       />
 
       {/* Card */}
-      <div className="relative glass-card specular w-full max-w-lg p-8 md:p-12 text-center motion-safe:animate-[popIn_0.35s_cubic-bezier(0.16,1,0.3,1)]">
+      <div className="relative glass-card specular w-full max-w-lg p-8 md:p-12 text-center motion-safe:animate-[popIn_0.6s_cubic-bezier(0.33,1,0.68,1)_backwards]">
         <button
           ref={closeRef}
           onClick={dismiss}

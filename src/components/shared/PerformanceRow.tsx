@@ -54,7 +54,7 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
     .join(' · ')
 
   return (
-    <li className="grid grid-cols-[1fr_auto] md:grid-cols-[170px_1fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]">
+    <li data-reveal className="grid grid-cols-[1fr_auto] md:grid-cols-[170px_1fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]">
       <p className="col-span-2 md:col-span-1 text-sm font-semibold text-gold tabular-nums">
         {formatRange(p.start_date, p.end_date)}
         <span className="md:block md:mt-0.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-ivory/60">

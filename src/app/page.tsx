@@ -184,7 +184,7 @@ export default async function HomePage() {
             </div>
             <div className="grid sm:grid-cols-3 gap-6 pt-5">
               {articles.map((a) => (
-                <Link key={a.slug} href={`/journal/${a.slug}`} className="group">
+                <Link key={a.slug} href={`/journal/${a.slug}`} data-reveal className="group">
                   <span className="eyebrow">{a.category}</span>
                   <span className="block mt-2 font-serif text-2xl leading-tight group-hover:text-gold transition-colors">{a.title}</span>
                   <span className="block mt-2 text-sm text-ivory/75 leading-relaxed">{a.dek}</span>

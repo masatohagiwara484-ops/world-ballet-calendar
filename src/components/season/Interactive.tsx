@@ -262,7 +262,7 @@ function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; toda
   const also = runs.filter((r) => r.id !== run.id && r.company.city === run.company.city && r.start_date <= run.end_date && r.end_date >= checkIn)
   const venue = run.venue ?? run.company.venue
   return (
-    <div role="region" aria-label={`${run.title} — details`} className="border border-ivory bg-stage-elevated rounded-[6px] p-5 md:p-6 relative">
+    <div role="region" aria-label={`${run.title} — details`} className="border border-ivory bg-stage-elevated rounded-[6px] p-5 md:p-6 relative motion-safe:animate-rise-in">
       <button type="button" onClick={() => onPick(null)} aria-label="Close" className="absolute top-3 right-3 w-10 h-10 inline-flex items-center justify-center rounded-full hover:bg-stage-raised">
         <X size={18} aria-hidden />
       </button>

@@ -68,8 +68,27 @@ in the footer and the mobile menu's second group. Keep the bar at four.
 
 ## 5. Motion
 
-Motion has purpose (CLAUDE.md §2.3): short fades on entry, no shimmer, no glow,
-no ambient animation. `prefers-reduced-motion` is always respected.
+Slow and soft, with a purpose (owner, 2026-12-06; CLAUDE.md §2.3).
+
+| Token | Value | Use |
+|---|---|---|
+| `duration-in` / `--dur-in` | 600ms | anything arriving: menus, sheets, panels, reveals |
+| `duration-out` / `--dur-out` | 350ms | anything leaving |
+| `ease-soft` / `--ease-soft` | cubic-bezier(0.33, 1, 0.68, 1) | arriving (and the default for every `transition`) |
+| `ease-soft-in` | cubic-bezier(0.4, 0, 0.7, 0.2) | leaving |
+| default `transition` | 400ms | hovers and colour changes |
+
+- **Page change** (`MotionProvider`): an internal link fades the page out while a
+  velvet hairline runs along the top; the new page fades in over 0.8s. Query-only
+  changes (filter chips) show the hairline only. Opacity only — a transform on the
+  page would re-anchor its fixed bars.
+- **Reveal:** add `data-reveal` to a row, tile or card; it rises 14px and fades in
+  as it reaches the screen, 70ms after its neighbour. What is on screen at load
+  never moves; nothing is hidden without JavaScript.
+- **Panels:** `transition-[opacity,transform,visibility]` with `duration-in ease-soft`
+  open and `duration-out ease-soft-in` closed, so they fade both ways. One-off
+  panels use `animate-rise-in`, `animate-sheet-up` or `animate-soft-in`.
+- No shimmer, glow or ambient loops. `prefers-reduced-motion` turns all of it off.
 
 ## 6. Monetisation surfaces
 

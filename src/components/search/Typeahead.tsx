@@ -286,9 +286,9 @@ export default function Typeahead({ variant = 'page', initialQuery = '', autoFoc
 
       <div
         className={clsx(
-          'absolute z-[60] left-0 mt-2 bg-stage border border-ivory rounded-[6px] shadow-[0_16px_40px_-20px_rgba(25,23,20,0.45)] overflow-y-auto overscroll-contain transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none',
+          'absolute z-[60] left-0 mt-2 bg-stage border border-ivory rounded-[6px] shadow-[0_16px_40px_-20px_rgba(25,23,20,0.45)] overflow-y-auto overscroll-contain transition-[opacity,transform,visibility] motion-reduce:transition-none',
           header ? 'w-[min(560px,calc(100vw-2rem))] max-h-[70vh]' : 'right-0 max-h-[min(70vh,560px)]',
-          shown ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1 pointer-events-none invisible',
+          shown ? 'opacity-100 translate-y-0 duration-in ease-soft' : 'opacity-0 translate-y-2 pointer-events-none invisible duration-out ease-soft-in',
         )}
       >
         <ul id={listId} role="listbox" aria-label="Search suggestions" className="py-2">

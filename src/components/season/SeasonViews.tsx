@@ -240,7 +240,7 @@ function TripPlanCard({ plan }: { plan: TripPlan }) {
   })
 
   return (
-    <article className="min-w-0 border border-ivory bg-stage-elevated rounded-[6px] p-5 md:p-6">
+    <article data-reveal className="min-w-0 border border-ivory bg-stage-elevated rounded-[6px] p-5 md:p-6">
       <p className={eyebrow}>
         {productions} {productions === 1 ? 'production' : 'productions'}
         {confirmed > 0 && confirmed < productions ? ` (${confirmed} on confirmed nights)` : ''} · {total} nights · {travel.toLocaleString('en-GB')} km between cities
