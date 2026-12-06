@@ -153,11 +153,17 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
   `nightsIn`, `hasNightIn`, `nightsLabel`) — never ad hoc. A run without nights
   is labelled "Nights to be confirmed". Spec: `docs/features/performance-nights-spec.md`.
   公演データは「期間」であり各回の日程ではない。期間内の毎晩公演があるとは表示しない。
-- **`/calendar`** (`src/app/calendar/page.tsx`) = four tabs over `prepareRuns()`
+- **Navigation** (`src/components/layout/Navbar.tsx`): Home · What's on ▾ (calendar
+  views, This week) · Explore ▾ (Cities, Companies, Map) · Trips · Read ▾ (Journal,
+  Ballet media) + an always-visible search. Phones: a bottom tab bar (Home · What's on ·
+  Search · Trips · Read); bottom-fixed bars sit at `bottom-[var(--tabbar)]`.
+- **`/calendar`** (`src/app/calendar/page.tsx`) = three tabs over `prepareRuns()`
   in `src/lib/season.ts`: Timeline + Busiest weeks (client, `components/season/Interactive.tsx`,
-  detail opens where tapped), Openings + Trips (server, `components/season/SeasonViews.tsx`).
-  Trips = `planTrips()`: dates required (2–21 nights); optional must-include city,
-  2/3 cities, reach, ballet/opera; booking list in travel order.
+  detail opens where tapped), Openings (server, `components/season/SeasonViews.tsx`).
+- **`/trip-planner`** (main tab "Trips"; `?view=trips` on /calendar redirects here) =
+  `planTrips()`: dates required (2–21 nights); optional must-include city,
+  2/3 cities, reach, ballet/opera; booking list in travel order. `/partners` explains
+  the booking steps from the `tripBundle()` registry.
 - **ICS feed:** `/calendar/feed.ics` — one event per opening / last night (timed in the house's zone when the curtain is published, else all-day); `?nights=1` = one event per published night.
 - **Date windows mean real nights:** every "on stage between these dates" filter (data layer, search, city stays, heatmap, trips) goes through `playsIn` in `src/lib/nights.ts` — never a raw span overlap.
 - **Client-safe helpers:** client components import city helpers from `src/lib/geo.ts`,

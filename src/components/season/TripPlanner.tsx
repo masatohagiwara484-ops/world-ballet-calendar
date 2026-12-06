@@ -61,13 +61,13 @@ export default function TripPlanner({
     if (n < MIN_NIGHTS) return setError(`Choose at least ${MIN_NIGHTS} nights.`)
     if (n > MAX_NIGHTS) return setError(`Choose ${MAX_NIGHTS} nights or fewer.`)
     if (state.n === '3' && n < MIN_NIGHTS_3) return setError(`Three cities need at least ${MIN_NIGHTS_3} nights.`)
-    const q = new URLSearchParams({ view: 'trips', from: state.from, to: state.to })
+    const q = new URLSearchParams({ from: state.from, to: state.to })
     if (state.city) q.set('city', state.city)
     if (state.n === '3') q.set('n', '3')
     if (state.reach === 'near') q.set('reach', 'near')
     if (state.kind !== 'all') q.set('kind', state.kind)
     if (region) q.set('region', region)
-    router.push(`/calendar?${q.toString()}#trips`, { scroll: false })
+    router.push(`/trip-planner?${q.toString()}#trips`, { scroll: false })
   }
 
   // Quick ranges fill the dates in one tap (Thursday→Monday long weekend etc).

@@ -75,7 +75,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${inter.variable} ${bodoni.variable}`}>
-      <body className="bg-stage text-ivory font-sans antialiased">
+      <body className="bg-stage text-ivory font-sans antialiased pb-[var(--tabbar)]">
         {/*
           Opening curtain animation — DISABLED (removed from the live site).
           It was freezing the page: the prime-script below locked scroll

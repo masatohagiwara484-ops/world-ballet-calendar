@@ -1,301 +1,140 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowUpRight } from 'lucide-react'
-import { PARTNER_STATUS } from '@/lib/affiliate'
+import { ArrowRight } from 'lucide-react'
+import { tripBundle, type BundleKey } from '@/lib/affiliate'
 
 export const metadata: Metadata = {
-  title: 'Plan Your Visit',
+  title: 'Travel partners',
   description:
-    'Hotels near the great opera houses, curated tours and backstage experiences, and flights to the cultural capitals — the travel layer of première is live.',
+    'How première books the trip around a performance: tickets from the house itself, and for the stay, the journey and the city, a small choice of sites — opened on your dates wherever they allow it.',
   openGraph: {
-    title: 'Plan Your Visit — première',
-    description:
-      'Hotels, tours, and flights curated for ballet and opera-goers — live on every performance and trip page.',
+    title: 'Travel partners — première',
+    description: 'Tickets from the house. Hotels, flights, trains and the city from a few sites we chose — on your dates.',
   },
 }
 
-/* ---------- Partner category data ---------- */
-
-type PartnerState = 'live' | 'links-active' | 'deep-link'
-
-type Category = {
-  icon: string
-  label: string
-  eyebrow: string
-  headline: string
-  body: string
-  accent: string
-  partner: string
-  state: PartnerState
+/** Our own words for each step of the journey (the order is the itinerary's). */
+const STEP_COPY: Record<BundleKey, { title: string; body: string }> = {
+  hotels: {
+    title: 'A room near the house',
+    body: 'Searched around the venue and dated to the night you are going — the evening should not end with a long ride home.',
+  },
+  experiences: {
+    title: 'The day around the evening',
+    body: 'Tours and tickets in the city, for the hours before the curtain.',
+  },
+  flights: {
+    title: 'Getting to the city',
+    body: 'Dated to the trip whenever the site lets us carry the dates across.',
+  },
+  trains: {
+    title: 'Between the houses',
+    body: 'Rail is often the better way from one opera city to the next. Where we know the route, the link opens on it.',
+  },
+  transfers: {
+    title: 'From the airport',
+    body: 'A fixed-price driver at arrivals, so the first evening is not spent in a taxi queue.',
+  },
+  attractions: {
+    title: 'Museums and sights',
+    body: 'The city’s collections and landmarks, without the ticket line.',
+  },
+  esim: {
+    title: 'Connected on arrival',
+    body: 'A data plan for the country, installed before you leave — tickets on your phone at the door.',
+  },
 }
-
-const STATE_LABEL: Record<PartnerState, string> = {
-  live: 'Live — partnership active',
-  'links-active': 'Links live — partnership pending',
-  'deep-link': 'Live — direct link',
-}
-
-const categories: Category[] = [
-  {
-    icon: '🏨',
-    label: 'Hotels',
-    eyebrow: 'Accommodation',
-    headline: 'Stay steps from the stage',
-    body:
-      'Hotel searches near the great opera houses and ballet theatres, pre-dated to the run you are booking. Every performance and trip page links straight into a stay that matches the curtain times — so the evening does not end when the curtain falls.',
-    accent: '#1B2A4A',
-    partner: 'Booking.com',
-    state: PARTNER_STATUS.booking ? 'live' : 'links-active',
-  },
-  {
-    icon: '🎭',
-    label: 'Experiences',
-    eyebrow: 'Backstage & Tours',
-    headline: 'Beyond the performance',
-    body:
-      'Tours, museums and cultural experiences in each performance city — the daytime around the evening. Surfaced through GetYourGuide and Tiqets, filtered by the city you are travelling to.',
-    accent: '#1A3A2E',
-    partner: 'GetYourGuide · Tiqets',
-    state: PARTNER_STATUS.getyourguide || PARTNER_STATUS.tiqets ? 'live' : 'links-active',
-  },
-  {
-    icon: '✈️',
-    label: 'Flights',
-    eyebrow: 'Travel',
-    headline: 'Fly to the cultural capitals',
-    body:
-      'Flight searches to the cities where the season’s premieres take the stage — London, Paris, Vienna, Milan, New York, Tokyo — dated to the performance run, so you build the trip around the curtain, not the airline schedule.',
-    accent: '#2D1B4E',
-    partner: 'Google Flights',
-    state: PARTNER_STATUS.flights ? 'live' : 'deep-link',
-  },
-  {
-    icon: '🚄',
-    label: 'Getting there',
-    eyebrow: 'Rail & Transfers',
-    headline: 'Arrive without friction',
-    body:
-      'Rail between the European houses and a driver waiting at the airport — the connective tissue of an opera itinerary. Trains through Trainline, arrivals through Welcome Pickups, both matched to your destination city.',
-    accent: '#1B2A4A',
-    partner: 'Trainline · Welcome Pickups',
-    state:
-      PARTNER_STATUS.trainline || PARTNER_STATUS.welcomepickups ? 'live' : 'links-active',
-  },
-  {
-    icon: '📶',
-    label: 'Stay connected',
-    eyebrow: 'Travel eSIM',
-    headline: 'Data from the moment you land',
-    body:
-      'A travel eSIM for the destination country, installed before you leave home — tickets on your phone at the door, the curtain-call photograph shared before the applause ends. Through Airalo.',
-    accent: '#1A3A2E',
-    partner: 'Airalo',
-    state: PARTNER_STATUS.airalo ? 'live' : 'links-active',
-  },
-]
-
-/** True when at least one partner id is configured — drives the status badge. */
-const ANY_PARTNER_LIVE = Object.values(PARTNER_STATUS).some(Boolean)
-
-/* ---------- Category Card ---------- */
-
-function CategoryCard({ cat }: { cat: Category }) {
-  const live = cat.state !== 'links-active'
-  return (
-    <article className="glass-card specular relative overflow-hidden rounded-glass">
-      {/* Jewel accent top bar */}
-      <div className="h-1 w-full" style={{ backgroundColor: cat.accent }} />
-      <div className="p-8 md:p-10">
-        {/* Icon in a light monogram well */}
-        <div
-          className="w-14 h-14 flex items-center justify-center rounded-glass-sm border mb-6"
-          style={{
-            borderColor: 'rgba(26,22,15,0.10)',
-            background: 'rgba(255,255,255,0.80)',
-            boxShadow: '0 4px 16px rgba(26,22,15,0.06)',
-          }}
-        >
-          <span role="img" aria-hidden="true" className="text-2xl leading-none">
-            {cat.icon}
-          </span>
-        </div>
-
-        <p
-          className="mb-3"
-          style={{
-            color: '#6E1E2B',
-            fontSize: '11px',
-            letterSpacing: '0.4em',
-            textTransform: 'uppercase',
-            fontFamily: 'var(--font-sans)',
-          }}
-        >
-          {cat.eyebrow}
-        </p>
-        <h3 className="font-serif text-2xl text-ivory mb-4">
-          {cat.headline}
-        </h3>
-        <p className="text-ivory/70 text-sm leading-relaxed mb-6">
-          {cat.body}
-        </p>
-
-        {/* Partner + status */}
-        <div className="flex items-center justify-between gap-3 pt-4"
-          style={{ borderTop: '1px solid rgba(26,22,15,0.08)' }}
-        >
-          <span className="text-ivory/55 text-xs">{cat.partner}</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${live ? 'bg-gold-deep' : 'bg-ivory/25'}`}
-            />
-            <span
-              style={{
-                color: live ? '#6E1E2B' : 'rgba(26,26,26,0.40)',
-                fontSize: '10px',
-                letterSpacing: '0.18em',
-                textTransform: 'uppercase',
-              }}
-            >
-              {STATE_LABEL[cat.state]}
-            </span>
-          </span>
-        </div>
-      </div>
-    </article>
-  )
-}
-
-/* ---------- Page ---------- */
 
 export default function PartnersPage() {
+  // The registry decides who is offered for each step; a neutral context gives
+  // the names and our notes (no dates, so nothing on this page links out).
+  const steps = tripBundle({ city: 'Paris', country: 'France', placement: 'partners-page' })
+
   return (
-    <main className="min-h-screen bg-stage">
-      {/* Hero */}
-      <section className="pt-40 pb-16 px-6 md:px-16 lg:px-24">
-        <div className="max-w-5xl mx-auto text-center">
-          <p
-            className="mb-5"
-            style={{
-              color: '#6E1E2B',
-              fontSize: '11px',
-              letterSpacing: '0.4em',
-              textTransform: 'uppercase',
-            }}
-          >
-            The travel layer
+    <main className="min-h-screen pt-24 md:pt-28 pb-24 px-4 md:px-8">
+      <div className="max-w-5xl mx-auto">
+        <header className="pb-8 border-b border-ivory">
+          <p className="eyebrow">Travel partners</p>
+          <h1 className="mt-2 font-serif text-5xl md:text-7xl leading-[1]">The trip around the performance</h1>
+          <p className="mt-4 font-serif italic text-xl md:text-2xl text-ivory/80 max-w-3xl">
+            Tickets always come from the house itself. For everything else — the stay, the journey, the city — we offer a
+            small choice of sites, opened on your dates wherever they allow it.
           </p>
-          <h1 className="font-serif text-5xl md:text-7xl leading-tight text-gradient-gold mb-6">
-            Plan your performance trip
-          </h1>
-          <p className="text-ivory/70 text-base md:text-lg leading-relaxed max-w-2xl mx-auto">
-            A performance is the heart of the evening. Everything around it —
-            where you stay, how you get there, what you discover along the way —
-            is now bundled on every performance page and in our city trip
-            guides, curated specifically for ballet and opera-goers.
-          </p>
-          <div className="mt-9">
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/trip-planner"
+              className="h-11 px-5 inline-flex items-center gap-2 rounded-full bg-ivory text-stage text-sm font-semibold hover:bg-gold transition-colors"
+            >
+              Plan a trip <ArrowRight size={15} aria-hidden />
+            </Link>
             <Link
               href="/cities"
-              className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-gold text-[#111] font-semibold text-xs tracking-[0.22em] uppercase hover:bg-gold-bright hover:shadow-glow-gold transition-all"
+              className="h-11 px-5 inline-flex items-center rounded-full border border-ivory text-sm font-semibold hover:bg-ivory hover:text-stage transition-colors"
             >
-              Browse trip bundles
-              <ArrowUpRight size={14} />
+              Browse the cities
             </Link>
           </div>
-        </div>
-      </section>
+        </header>
 
-      {/* Live status badge */}
-      <div className="flex justify-center px-6 pb-12">
-        <div className="glass-pill px-6 py-2.5 inline-flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-gold-deep" />
-          <span
-            style={{
-              color: '#6E1E2B',
-              fontSize: '11px',
-              letterSpacing: '0.3em',
-              textTransform: 'uppercase',
-            }}
-          >
-            {ANY_PARTNER_LIVE
-              ? 'Live — first partnerships active'
-              : 'Links live — partnerships onboarding'}
-          </span>
-        </div>
+        {/* The itinerary, step by step */}
+        <ol className="mt-2">
+          {steps.map((s, i) => {
+            const copy = STEP_COPY[s.key]
+            return (
+              <li key={s.key} className="grid md:grid-cols-[64px_1fr_1.1fr] gap-x-6 gap-y-3 py-8 border-b border-[rgba(25,23,20,0.16)]">
+                <p className="font-serif text-3xl text-ivory/40 leading-none" aria-hidden>
+                  {String(i + 1).padStart(2, '0')}
+                </p>
+                <div>
+                  <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">{s.label}</p>
+                  <h2 className="mt-1 font-serif text-3xl leading-tight">{copy.title}</h2>
+                  <p className="mt-2 text-[15px] text-ivory/80 max-w-md">{copy.body}</p>
+                </div>
+                <ul className="md:pt-6 space-y-2">
+                  {s.options.map((o) => (
+                    <li key={o.id} className="flex items-baseline justify-between gap-4 border-t border-[rgba(25,23,20,0.12)] pt-2 first:border-0 first:pt-0">
+                      <span className="font-serif text-xl">{o.name}</span>
+                      <span className="text-sm text-ivory/70 text-right">{o.note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )
+          })}
+        </ol>
+
+        {/* Where the links appear */}
+        <section aria-labelledby="where" className="mt-14 grid md:grid-cols-3 gap-8">
+          <h2 id="where" className="font-serif text-3xl leading-tight md:col-span-3">
+            Where you will find them
+          </h2>
+          {[
+            ['On every performance', 'Beside the seats: a room for the night you are going, and the way there.', '/calendar'],
+            ['In every city', 'Choose your dates on a city page — what’s on and every link follow your stay.', '/cities'],
+            ['On every trip card', 'Flight in, a hotel per stay, the train between — in the order you will book them.', '/trip-planner'],
+          ].map(([t, b, href]) => (
+            <Link key={t} href={href} className="block border-t border-ivory pt-4 group">
+              <p className="font-serif text-2xl group-hover:text-gold transition-colors">{t}</p>
+              <p className="mt-1 text-[15px] text-ivory/75">{b}</p>
+            </Link>
+          ))}
+        </section>
+
+        {/* Disclosure */}
+        <section aria-labelledby="independence" className="mt-14 border-t border-ivory pt-6 max-w-3xl">
+          <h2 id="independence" className="eyebrow">
+            A note on independence
+          </h2>
+          <p className="mt-2 text-[15px] text-ivory/80">
+            première may earn a referral fee when you book through these links, at no extra cost to you. It keeps the
+            calendar free and independent. It never decides what we list: performances are chosen and checked with the
+            house first, and only then do we look for the trip around them.{' '}
+            <Link href="/disclosure" className="underline underline-offset-4 hover:text-gold">
+              Full disclosure
+            </Link>
+          </p>
+        </section>
       </div>
-
-      {/* Three partner categories */}
-      <section className="py-16 px-6 md:px-16 lg:px-24">
-        <div className="max-w-5xl mx-auto">
-          <div className="grid gap-6 md:grid-cols-3">
-            {categories.map((cat) => (
-              <CategoryCard key={cat.label} cat={cat} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Vision statement */}
-      <section className="py-20 px-6 md:px-16 lg:px-24">
-        <div className="max-w-3xl mx-auto">
-          <div className="glass-panel p-10 md:p-14 text-center">
-            <p
-              className="mb-5"
-              style={{
-                color: '#6E1E2B',
-                fontSize: '11px',
-                letterSpacing: '0.4em',
-                textTransform: 'uppercase',
-              }}
-            >
-              Our vision
-            </p>
-            <p className="font-serif text-2xl md:text-3xl text-ivory leading-snug mb-6">
-              The full journey, not just the ticket.
-            </p>
-            <p className="text-ivory/70 text-sm leading-relaxed">
-              We believe attending the ballet or opera should be effortless from
-              the first search to the final bow. Curated hotels, tours, and
-              flights now sit alongside every performance listing — so you can
-              plan an entire trip from a single calendar. We only surface
-              services we believe genuinely serve our audience.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Disclosure note */}
-      <section className="pb-24 px-6 md:px-16 lg:px-24">
-        <div className="max-w-3xl mx-auto">
-          <div
-            className="rounded-glass-sm px-6 py-5"
-            style={{
-              border: '1px solid rgba(26,22,15,0.08)',
-              background: 'rgba(255,255,255,0.50)',
-            }}
-          >
-            <p
-              className="mb-2"
-              style={{
-                color: '#6E1E2B',
-                fontSize: '10px',
-                letterSpacing: '0.3em',
-                textTransform: 'uppercase',
-              }}
-            >
-              A note on independence
-            </p>
-            <p className="text-ivory/60 text-xs leading-relaxed">
-              premi&egrave;re may earn a referral fee when you book
-              accommodation, experiences, or travel through links on this site.
-              This comes at no additional cost to you, and it helps us keep the
-              calendar free, independent, and continually updated. We only
-              surface services we believe genuinely serve our audience — the
-              performance always comes first.
-            </p>
-          </div>
-        </div>
-      </section>
     </main>
   )
 }

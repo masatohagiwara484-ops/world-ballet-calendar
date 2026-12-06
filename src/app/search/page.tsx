@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { searchAsync } from '@/lib/search'
@@ -145,6 +146,22 @@ export default async function SearchPage({ searchParams }: PageProps) {
           <Suspense fallback={<div className="h-14 glass-panel animate-pulse rounded-glass" />}>
             <SearchBox initialQuery={q} />
           </Suspense>
+          {/* Explore — browse instead of typing (the phone's Search tab lands here) */}
+          <nav aria-label="Explore" className="mt-4 grid grid-cols-3 border-t border-b border-ivory">
+            {[
+              ['/cities', 'Cities'],
+              ['/companies', 'Companies'],
+              ['/map', 'Map'],
+            ].map(([href, label], i) => (
+              <Link
+                key={href}
+                href={href}
+                className={`min-h-[52px] flex items-center justify-center gap-1.5 font-serif text-xl hover:text-gold transition-colors ${i > 0 ? 'border-l border-[rgba(25,23,20,0.16)]' : ''}`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
         </div>
 
         {/* Results count + Sort */}
