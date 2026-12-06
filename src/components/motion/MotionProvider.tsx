@@ -36,6 +36,14 @@ function internalTarget(e: MouseEvent): URL | null {
   if (a.hasAttribute('download')) return null
   const url = new URL(a.href, location.href)
   if (url.origin !== location.origin) return null
+  // Calendar links open the drawer in place (CalendarDrawer) — no page change.
+  if (
+    url.pathname === '/calendar/days' &&
+    location.pathname !== '/calendar/days' &&
+    document.documentElement.dataset.calendarDrawer &&
+    !a.hasAttribute('data-calendar-page')
+  )
+    return null
   if (url.pathname === location.pathname && url.search === location.search) return null // same page or a #section
   return url
 }

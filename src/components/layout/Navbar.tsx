@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import Typeahead from '@/components/search/Typeahead'
+import { CALENDAR_OPEN_EVENT } from '@/components/calendar/CalendarDrawer'
 import { BookOpen, CalendarDays, ChevronDown, Home, Route, Search, X } from 'lucide-react'
 import clsx from 'clsx'
 import { createClient } from '@/lib/auth/browser'
@@ -39,6 +40,7 @@ const GROUPS: NavGroup[] = [
     label: "What's on",
     match: ['/calendar', '/this-week', '/performances', '/works', '/people'],
     items: [
+      { href: '/calendar/days', label: 'Calendar', note: 'Day by day' },
       { href: '/calendar', label: 'Timeline', note: 'Every run, one line' },
       { href: '/calendar?view=openings', label: 'Openings', note: 'First and last nights' },
       { href: '/calendar?view=heatmap', label: 'Busiest weeks', note: 'Where to be, and when' },
@@ -93,6 +95,12 @@ function DesktopGroup({ g, pathname, view }: { g: NavGroup; pathname: string; vi
     active ? 'text-gold shadow-[inset_0_-2px_0_theme(colors.gold.DEFAULT)]' : 'text-ivory hover:text-gold'
   )
   const menuId = `menu-${g.key}`
+
+  useEffect(() => {
+    const close = () => setOpen(false)
+    window.addEventListener(CALENDAR_OPEN_EVENT, close)
+    return () => window.removeEventListener(CALENDAR_OPEN_EVENT, close)
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -191,6 +199,12 @@ function TabBar({ pathname, view }: { pathname: string; view: string | null }) {
   const sheetRef = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   useEffect(() => setSheet(null), [pathname, view])
+  // The calendar drawer opens in place: close the sheet under it.
+  useEffect(() => {
+    const close = () => setSheet(null)
+    window.addEventListener(CALENDAR_OPEN_EVENT, close)
+    return () => window.removeEventListener(CALENDAR_OPEN_EVENT, close)
+  }, [])
 
   // Open: focus moves into the sheet, Escape closes it, the page stops scrolling.
   // Closed: focus returns to the tab that opened it.

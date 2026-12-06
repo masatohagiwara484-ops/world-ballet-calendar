@@ -64,13 +64,14 @@ npm run ingest:selftest               # diff-engine self-check
 npm run telegram:selftest             # approval auth + publish guard, offline
 npm run nights:selftest               # performance-night rules every view uses
 npm run search:selftest               # typeahead ranking ("p" → Paris first)
+npm run calendar:selftest             # day-by-day calendar: a dot is a published night
 npm run audit:nights                  # per-house coverage of nights / times / cast
 npm run review:pending [-- --publish] # terminal review queue
 npm run review:telegram               # same queue, pushed to Telegram (= /pending)
 ```
 
 Full command table: `README.md`. Every PR runs CI (`.github/workflows/ci.yml`:
-lint → validate:data → ingest:selftest → telegram:selftest → nights:selftest → search:selftest → build) — keep it green.
+lint → validate:data → ingest:selftest → telegram:selftest → nights:selftest → search:selftest → calendar:selftest → build) — keep it green.
 
 Ingestion ops runbook: `docs/INGESTION_SETUP.md`. The routine refresh is the
 `season-refresh` skill — it runs on the owner's Mac (cloud containers cannot
@@ -166,6 +167,13 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
 - **`/calendar`** (`src/app/calendar/page.tsx`) = three tabs over `prepareRuns()`
   in `src/lib/season.ts`: Timeline + Busiest weeks (client, `components/season/Interactive.tsx`,
   detail opens where tapped), Openings (server, `components/season/SeasonViews.tsx`).
+- **Day-by-day calendar** (What's on → Calendar): `DayCalendar` (`src/components/calendar/`)
+  over the pure `src/lib/day-calendar.ts`. Any internal link to `/calendar/days` opens it as a
+  right-side drawer (`CalendarDrawer`, runs from `/api/calendar-runs`, hourly); the page
+  `/calendar/days?from=&to=&kind=&region=&city=` is its shareable twin. Click a day, drag (or
+  Range / shift-click) for several; filters by kind, region, city. **A dot is a published
+  night** — runs without nights are listed apart as "Running in this period — Nights to be
+  confirmed" (`runsToConfirm`, via `playsIn`).
 - **`/trip-planner`** (main tab "Trips"; `?view=trips` on /calendar redirects here) =
   `planTrips()`: dates required (2–21 nights); optional must-include city,
   2/3 cities, reach, ballet/opera; booking list in travel order. `/partners` explains
