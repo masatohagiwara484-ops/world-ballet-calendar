@@ -1,9 +1,9 @@
-import Link from 'next/link'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { searchAsync } from '@/lib/search'
 import type { SearchFilters, SearchSort, WorkKind } from '@/lib/types'
-import SearchBox from '@/components/search/SearchBox'
+import Typeahead from '@/components/search/Typeahead'
+import BrowseDirectory from '@/components/search/BrowseDirectory'
 import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
 import FilterRail from '@/components/search/FilterRail'
 import ActiveFilters from '@/components/search/ActiveFilters'
@@ -123,6 +123,8 @@ export default async function SearchPage({ searchParams }: PageProps) {
   const result = await searchAsync({ ...filters, start_date: filters.start_date ?? today })
 
   const q = filters.q
+  // Nothing typed and no filter: the page opens on browsing by city and company.
+  const browsing = Object.keys(searchParams).length === 0
 
   // Build a descriptive heading
   let heading = 'Every performance, worldwide'
@@ -137,32 +139,17 @@ export default async function SearchPage({ searchParams }: PageProps) {
       <div className="max-w-7xl mx-auto">
         {/* Page header */}
         <div className="mb-8">
-          <p className="text-gold text-[11px] tracking-[0.4em] uppercase mb-3">
-            Search
-          </p>
-          <h1 className="font-serif text-4xl md:text-5xl text-gradient-gold mb-6 leading-tight">
-            {heading}
-          </h1>
-          <Suspense fallback={<div className="h-14 glass-panel animate-pulse rounded-glass" />}>
-            <SearchBox initialQuery={q} />
-          </Suspense>
-          {/* Explore — browse instead of typing (the phone's Search tab lands here) */}
-          <nav aria-label="Explore" className="mt-4 grid grid-cols-3 border-t border-b border-ivory">
-            {[
-              ['/cities', 'Cities'],
-              ['/companies', 'Companies'],
-              ['/map', 'Map'],
-            ].map(([href, label], i) => (
-              <Link
-                key={href}
-                href={href}
-                className={`min-h-[52px] flex items-center justify-center gap-1.5 font-serif text-xl hover:text-gold transition-colors ${i > 0 ? 'border-l border-[rgba(25,23,20,0.16)]' : ''}`}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
+          <p className="eyebrow mb-3">Search</p>
+          <h1 className="font-serif text-4xl md:text-6xl mb-6 leading-[1.05]">{browsing ? 'Find a performance' : heading}</h1>
+          <Typeahead variant="page" initialQuery={q ?? ''} autoFocus={browsing} />
         </div>
+
+        {browsing && (
+          <div className="mb-14">
+            <BrowseDirectory />
+            <h2 className="mt-14 font-serif text-3xl border-b border-ivory pb-2 mb-5">Every performance ahead</h2>
+          </div>
+        )}
 
         {/* Results count + Sort */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">

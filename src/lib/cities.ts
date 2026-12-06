@@ -10,6 +10,7 @@
  */
 import { getCompanies, getPerformances } from './data'
 import { todayISO } from './dates'
+import { playsIn } from './nights'
 import type { Company } from './types'
 import { citySlug, regionOf, type CityRegion } from './geo'
 
@@ -79,7 +80,7 @@ export async function getCityRows(): Promise<CityRow[]> {
   return cities
     .map((city) => {
       const names = new Map(city.companies.map((c) => [c.slug, c.name]))
-      const ahead = performances.filter((p) => names.has(p.company_slug) && p.end_date >= today)
+      const ahead = performances.filter((p) => names.has(p.company_slug) && playsIn(p, today))
       const next = ahead
         .filter((p) => p.start_date >= today)
         .sort((a, b) => a.start_date.localeCompare(b.start_date))[0]

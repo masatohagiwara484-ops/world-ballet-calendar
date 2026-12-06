@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
+import Typeahead from '@/components/search/Typeahead'
 import { BookOpen, CalendarDays, ChevronDown, Home, Route, Search, X } from 'lucide-react'
 import clsx from 'clsx'
 import { createClient } from '@/lib/auth/browser'
@@ -77,40 +78,6 @@ function isCurrent(href: string, pathname: string, view: string | null) {
   if (path !== pathname) return false
   const want = new URLSearchParams(query ?? '').get('view')
   return (want ?? null) === (view && view !== 'timeline' ? view : null)
-}
-
-function SearchField({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => void }) {
-  const router = useRouter()
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (autoFocus) ref.current?.focus()
-  }, [autoFocus])
-  return (
-    <form
-      role="search"
-      className="relative w-full"
-      onSubmit={(e) => {
-        e.preventDefault()
-        const q = ref.current?.value.trim() ?? ''
-        router.push(q ? `/search?q=${encodeURIComponent(q)}` : '/search')
-        onDone?.()
-      }}
-    >
-      <label htmlFor="site-search" className="sr-only">
-        Search a work, an artist, a house or a city
-      </label>
-      <Search size={17} aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ivory/60 pointer-events-none" />
-      <input
-        ref={ref}
-        id="site-search"
-        name="q"
-        type="search"
-        autoComplete="off"
-        placeholder="A work, an artist, a house or a city"
-        className="w-full h-11 pl-10 pr-3 rounded-[6px] bg-stage-deep/70 border border-transparent text-[15px] text-ivory placeholder:text-ivory/55 focus:outline-none focus:border-ivory/40 focus:bg-stage-elevated transition-colors"
-      />
-    </form>
-  )
 }
 
 /** Desktop group: a label that opens its menu on hover, focus or click. */
@@ -400,8 +367,8 @@ export default function Navbar() {
             ))}
           </nav>
 
-          <div className="hidden md:block flex-1 max-w-xs ml-auto">
-            <SearchField />
+          <div className="hidden md:block flex-1 max-w-sm ml-auto">
+            <Typeahead variant="header" />
           </div>
 
           {authed !== null && (
