@@ -58,13 +58,14 @@ npm run ingest:local -- --source <slug>  # extract from browser-saved HTML (no 4
 npm run ingest:selftest               # diff-engine self-check
 npm run telegram:selftest             # approval auth + publish guard, offline
 npm run nights:selftest               # performance-night rules every view uses
+npm run search:selftest               # typeahead ranking ("p" → Paris first)
 npm run audit:nights                  # per-house coverage of nights / times / cast
 npm run review:pending [-- --publish] # terminal review queue
 npm run review:telegram               # same queue, pushed to Telegram (= /pending)
 ```
 
 Full command table: `README.md`. Every PR runs CI (`.github/workflows/ci.yml`:
-lint → validate:data → ingest:selftest → telegram:selftest → nights:selftest → build) — keep it green.
+lint → validate:data → ingest:selftest → telegram:selftest → nights:selftest → search:selftest → build) — keep it green.
 
 Ingestion ops runbook: `docs/INGESTION_SETUP.md`. The routine refresh is the
 `season-refresh` skill — it runs on the owner's Mac (cloud containers cannot
@@ -165,6 +166,11 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
   2/3 cities, reach, ballet/opera; booking list in travel order. `/partners` explains
   the booking steps from the `tripBundle()` registry.
 - **ICS feed:** `/calendar/feed.ics` — one event per opening / last night (timed in the house's zone when the curtain is published, else all-day); `?nights=1` = one event per published night.
+- **Search:** one typeahead (`src/components/search/Typeahead.tsx`) in the masthead (⌘K) and on
+  `/search`. The index (cities, companies, works, live runs, artists) is built server-side by
+  `src/lib/search-index-server.ts` → `/api/search-index` (hourly) and ranked in the browser by the
+  client-safe `src/lib/search-index.ts`. `/search` with no query shows `BrowseDirectory`
+  (search by city · search by company). Live runs and counts go through `playsIn`.
 - **Date windows mean real nights:** every "on stage between these dates" filter (data layer, search, city stays, heatmap, trips) goes through `playsIn` in `src/lib/nights.ts` — never a raw span overlap.
 - **Client-safe helpers:** client components import city helpers from `src/lib/geo.ts`,
   never `lib/cities.ts` (it pulls in the data layer). Pass slimmed runs to client views.

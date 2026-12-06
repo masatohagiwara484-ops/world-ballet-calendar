@@ -52,6 +52,10 @@ jobs:
       - name: Performance nights self-test
         run: npm run nights:selftest
 
+      # Typeahead ranking: names first, cities → companies → works, accents folded.
+      - name: Search self-test
+        run: npm run search:selftest
+
       # Partner links: plain links with no ids, one site per click, choices
       # per need (max 4, never mixed), sub ids per placement.
       - name: Affiliate links self-test
