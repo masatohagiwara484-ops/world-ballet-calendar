@@ -32,7 +32,7 @@ export default function PerformanceTile({
   const stayOptions = partnerOptions('hotels', stay)
   const stayTitle = `Hotels · ${p.company.city}, ${formatRange(stay.startDate!, stay.endDate!)}`
   return (
-    <article className="h-full flex flex-col gap-1 p-4 bg-stage-elevated border border-[rgba(25,23,20,0.16)] rounded-[6px]">
+    <article data-reveal className="h-full flex flex-col gap-1 p-4 bg-stage-elevated border border-[rgba(25,23,20,0.16)] rounded-[6px]">
       <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">
         {KIND_LABEL[p.kind]} ·{' '}
         {dateStyle === 'opening' ? `from ${formatShortDate(p.start_date)}` : formatRange(p.start_date, p.end_date)}

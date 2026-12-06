@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import CountUp from '@/components/motion/CountUp'
 import { ArrowUpRight } from 'lucide-react'
 import { getCompanies, getPerformances } from '@/lib/data'
 import CuratedRail from '@/components/home/CuratedRail'
@@ -73,9 +74,12 @@ export default async function HomePage() {
           <div>
             <p className="eyebrow mb-4">Ballet &amp; opera · {ahead} performances ahead</p>
             <h1 className="font-serif text-[3.2rem] sm:text-7xl lg:text-[4.6rem] leading-[0.95] tracking-[-0.01em]">
-              The world&rsquo;s great stages.
-              <br />
-              <span className="italic text-gold">Worth the journey.</span>
+              <span data-line className="block">
+                The world&rsquo;s great stages.
+              </span>
+              <span data-line className="block italic text-gold">
+                Worth the journey.
+              </span>
             </h1>
             <p className="mt-5 mb-6 text-[17px] leading-relaxed text-ivory/80 max-w-xl">
               Choose a city and your dates. We show what&rsquo;s on — every date checked with the house — and
@@ -122,9 +126,9 @@ export default async function HomePage() {
         {/* The numbers */}
         <section aria-label="The catalogue" className="grid grid-cols-2 md:grid-cols-4 border-b border-ivory">
           {[
-            { n: String(companies.length), l: 'houses, chosen for the journey' },
-            { n: String(ahead), l: 'performances ahead' },
-            { n: String(liveCities.length), l: 'cities with dates ahead' },
+            { n: <CountUp value={companies.length} />, l: 'houses, chosen for the journey' },
+            { n: <CountUp value={ahead} />, l: 'performances ahead' },
+            { n: <CountUp value={liveCities.length} />, l: 'cities with dates ahead' },
             { n: '✓', l: 'every date checked with the house' },
           ].map((x, i) => (
             <div
@@ -184,7 +188,7 @@ export default async function HomePage() {
             </div>
             <div className="grid sm:grid-cols-3 gap-6 pt-5">
               {articles.map((a) => (
-                <Link key={a.slug} href={`/journal/${a.slug}`} className="group">
+                <Link key={a.slug} href={`/journal/${a.slug}`} data-reveal className="group">
                   <span className="eyebrow">{a.category}</span>
                   <span className="block mt-2 font-serif text-2xl leading-tight group-hover:text-gold transition-colors">{a.title}</span>
                   <span className="block mt-2 text-sm text-ivory/75 leading-relaxed">{a.dek}</span>

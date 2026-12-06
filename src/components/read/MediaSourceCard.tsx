@@ -18,6 +18,7 @@ export default function MediaSourceCard({ source }: { source: MediaSource }) {
 
   return (
     <a
+      data-reveal
       href={source.url}
       target="_blank"
       rel="noopener noreferrer"

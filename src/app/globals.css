@@ -187,6 +187,73 @@ body {
   animation: fadeIn 0.5s ease both;
 }
 
+/* -------------------------------------------------------------------------
+   Motion — slow and soft (owner, 2026-12-06). One curve; arrive ~0.6s,
+   leave ~0.35s. Nothing loops. Reduced motion turns all of it off (below).
+   ------------------------------------------------------------------------- */
+:root {
+  --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-soft-in: cubic-bezier(0.4, 0, 0.7, 0.2);
+  --dur-in: 600ms;
+  --dur-out: 350ms;
+}
+
+/* Page change: the old page fades out (MotionProvider sets data-leaving),
+   the new one fades in (app/template.tsx). Opacity only — a transform here
+   would re-anchor every fixed bar inside the page. */
+#page {
+  transition: opacity 0s;
+}
+#page[data-leaving='true'] {
+  opacity: 0;
+  transition: opacity var(--dur-out) var(--ease-soft-in);
+}
+
+/* A hairline at the top of the window while the next page is on its way. */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 80;
+  background: #6e1e2b;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+.nav-progress[data-state='loading'] {
+  opacity: 1;
+  transform: scaleX(0.85);
+  transition: transform 8s cubic-bezier(0.1, 0.6, 0.2, 1), opacity 200ms ease;
+}
+.nav-progress[data-state='done'] {
+  opacity: 0;
+  transform: scaleX(1);
+  transition: transform 300ms var(--ease-soft), opacity 500ms ease 250ms;
+}
+
+/* Rows, tiles and cards rise in as they reach the screen, a beat apart.
+   Hidden only once MotionProvider is running (html.motion), so nothing is
+   ever lost without JavaScript; whatever is on screen at load stays put. */
+html.motion [data-reveal]:not([data-in]) {
+  opacity: 0;
+  transform: translateY(14px);
+}
+html.motion [data-reveal] {
+  transition: opacity var(--dur-in) var(--ease-soft), transform var(--dur-in) var(--ease-soft);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+html.motion [data-reveal][data-in] {
+  transform: none;
+}
+/* Pattern C: rows and tiles travel further and settle slower. */
+html.motion.motion-c [data-reveal]:not([data-in]) {
+  transform: translateY(32px);
+}
+html.motion.motion-c [data-reveal] {
+  transition-duration: 900ms;
+}
+
 /* Scroll reveal */
 .reveal {
   opacity: 0;
@@ -211,6 +278,12 @@ body {
   .reveal {
     opacity: 1;
     transform: none;
+  }
+  #page[data-leaving='true'] {
+    opacity: 1;
+  }
+  .nav-progress {
+    display: none;
   }
 }
 

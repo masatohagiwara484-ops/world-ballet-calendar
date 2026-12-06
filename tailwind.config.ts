@@ -111,7 +111,31 @@ const config: Config = {
         "gradient-warm": "linear-gradient(180deg, #F3EEE6 0%, #F3EEE6 100%)",
         "gradient-hero": "linear-gradient(180deg, #F3EEE6 0%, #F3EEE6 100%)",
       },
+      // Motion — slow and soft (owner, 2026-12-06): things arrive in ~0.6s and
+      // settle; they leave a little quicker. One curve everywhere.
+      transitionTimingFunction: {
+        DEFAULT: "cubic-bezier(0.33, 1, 0.68, 1)",
+        soft: "cubic-bezier(0.33, 1, 0.68, 1)",
+        "soft-in": "cubic-bezier(0.4, 0, 0.7, 0.2)",
+      },
+      transitionDuration: {
+        DEFAULT: "400ms",
+        in: "600ms",
+        out: "350ms",
+      },
       keyframes: {
+        sheetUp: {
+          from: { opacity: "0", transform: "translateY(32px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        riseIn: {
+          from: { opacity: "0", transform: "translateY(10px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        pageIn: {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
         fadeInUp: {
           from: { opacity: "0", transform: "translateY(24px)" },
           to: { opacity: "1", transform: "translateY(0)" },
@@ -126,7 +150,11 @@ const config: Config = {
         },
       },
       animation: {
-        "fade-in-up": "fadeInUp 0.7s cubic-bezier(0.22,1,0.36,1) both",
+        "soft-in": "pageIn 0.6s cubic-bezier(0.33,1,0.68,1) backwards",
+        "sheet-up": "sheetUp 0.6s cubic-bezier(0.33,1,0.68,1) backwards",
+        "rise-in": "riseIn 0.6s cubic-bezier(0.33,1,0.68,1) backwards",
+        "page-in": "pageIn 0.8s cubic-bezier(0.25,0.46,0.45,0.94) backwards",
+        "fade-in-up": "fadeInUp 0.7s cubic-bezier(0.33,1,0.68,1) both",
         "fade-in": "fadeIn 0.5s ease both",
         shimmer: "shimmer 6s linear infinite",
       },

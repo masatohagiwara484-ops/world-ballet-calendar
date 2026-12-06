@@ -203,7 +203,7 @@ export default function PartnerChoice({ options, need, title, className, style, 
 
   const list = open && (
     <>
-      {sheet && <div aria-hidden className="fixed inset-0 z-[1100] bg-[rgba(25,23,20,0.3)]" />}
+      {sheet && <div aria-hidden className="fixed inset-0 z-[1100] bg-[rgba(25,23,20,0.3)] motion-safe:animate-soft-in" />}
       <div
         ref={panel}
         role="dialog"
@@ -221,8 +221,8 @@ export default function PartnerChoice({ options, need, title, className, style, 
         }
         className={
           sheet
-            ? 'fixed inset-x-0 bottom-0 z-[1101] max-h-[85vh] overflow-y-auto bg-stage-elevated border-t border-ivory rounded-t-[6px] pb-[max(16px,env(safe-area-inset-bottom))] text-ivory'
-            : 'fixed z-[1101] bg-stage-elevated border border-ivory rounded-[6px] text-ivory'
+            ? 'fixed inset-x-0 bottom-0 z-[1101] max-h-[85vh] overflow-y-auto bg-stage-elevated border-t border-ivory rounded-t-[6px] pb-[max(16px,env(safe-area-inset-bottom))] text-ivory motion-safe:animate-sheet-up'
+            : 'fixed z-[1101] bg-stage-elevated border border-ivory rounded-[6px] text-ivory motion-safe:animate-rise-in'
         }
       >
         <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">

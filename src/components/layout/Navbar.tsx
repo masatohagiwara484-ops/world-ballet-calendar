@@ -147,12 +147,12 @@ function DesktopGroup({ g, pathname, view }: { g: NavGroup; pathname: string; vi
         className={label}
       >
         {g.label}
-        <ChevronDown size={14} aria-hidden className={clsx('transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} />
+        <ChevronDown size={14} aria-hidden className={clsx('transition-transform duration-in motion-reduce:transition-none', open && 'rotate-180')} />
       </button>
       <div
         className={clsx(
-          'absolute left-1/2 -translate-x-1/2 top-full w-72 pt-0 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none',
-          open ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1 pointer-events-none invisible'
+          'absolute left-1/2 -translate-x-1/2 top-full w-72 pt-0 transition-[opacity,transform,visibility] motion-reduce:transition-none',
+          open ? 'opacity-100 translate-y-0 duration-in ease-soft' : 'opacity-0 translate-y-2 pointer-events-none invisible duration-out ease-soft-in'
         )}
       >
         <ul id={menuId} className="bg-stage border border-ivory rounded-[6px] py-2 shadow-[0_12px_32px_-16px_rgba(25,23,20,0.35)]">
@@ -213,6 +213,12 @@ function TabBar({ pathname, view }: { pathname: string; view: string | null }) {
   const search: NavGroup = { key: 'search', label: 'Search', href: '/search', match: ['/search', '/cities', '/companies', '/map'] }
   const tabs = [byKey.home, byKey['whats-on'], search, byKey.trips, byKey.read]
   const open = sheet ? (byKey[sheet] as NavGroup) : null
+  // Keep the last group's content while the sheet fades away.
+  const [shownGroup, setShownGroup] = useState<NavGroup | null>(null)
+  useEffect(() => {
+    if (open) setShownGroup(open)
+  }, [open])
+  const content = open ?? shownGroup
 
   return (
     <>
@@ -221,8 +227,8 @@ function TabBar({ pathname, view }: { pathname: string; view: string | null }) {
         aria-hidden={!open}
         onClick={() => setSheet(null)}
         className={clsx(
-          'md:hidden fixed inset-0 z-[55] bg-[rgba(25,23,20,0.35)] transition-opacity duration-300 motion-reduce:transition-none',
-          open ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          'md:hidden fixed inset-0 z-[55] bg-[rgba(25,23,20,0.35)] transition-opacity motion-reduce:transition-none',
+          open ? 'opacity-100 duration-in ease-soft' : 'opacity-0 pointer-events-none duration-out ease-soft-in'
         )}
       />
       <div
@@ -232,20 +238,20 @@ function TabBar({ pathname, view }: { pathname: string; view: string | null }) {
         aria-label={open?.label}
         aria-hidden={!open}
         className={clsx(
-          'md:hidden fixed inset-x-0 z-[56] bottom-[var(--tabbar)] bg-stage border-t border-ivory rounded-t-[10px] px-4 pt-3 pb-4 transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none',
-          open ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3 pointer-events-none invisible'
+          'md:hidden fixed inset-x-0 z-[56] bottom-[var(--tabbar)] bg-stage border-t border-ivory rounded-t-[10px] px-4 pt-3 pb-4 transition-[opacity,transform,visibility] motion-reduce:transition-none',
+          open ? 'opacity-100 translate-y-0 duration-in ease-soft' : 'opacity-0 translate-y-6 pointer-events-none invisible duration-out ease-soft-in'
         )}
       >
-        {open && (
+        {content && (
           <>
             <div className="flex items-center justify-between">
-              <p className="eyebrow">{open.label}</p>
+              <p className="eyebrow">{content.label}</p>
               <button type="button" onClick={() => setSheet(null)} aria-label="Close" className="w-11 h-11 -mr-2 flex items-center justify-center">
                 <X size={20} aria-hidden />
               </button>
             </div>
             <ul>
-              {open.items!.map((it) => {
+              {content.items!.map((it) => {
                 const current = isCurrent(it.href, pathname, view)
                 return (
                   <li key={it.href} className="border-b border-[rgba(25,23,20,0.16)] last:border-0">

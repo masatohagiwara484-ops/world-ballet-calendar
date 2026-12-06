@@ -34,7 +34,7 @@ export function CompanyTableHead() {
 export default function CompanyRow({ company: c, stats }: { company: Company; stats?: CompanyStats }) {
   const upcoming = stats?.upcoming ?? 0
   return (
-    <div className="grid grid-cols-[1fr_auto] md:grid-cols-[2.2fr_0.7fr_3fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]">
+    <div data-reveal className="grid grid-cols-[1fr_auto] md:grid-cols-[2.2fr_0.7fr_3fr_auto] gap-x-6 gap-y-1 items-center py-4 border-b border-[rgba(25,23,20,0.16)]">
       <Link href={`/companies/${c.slug}`} className="group min-w-0">
         <span className="block font-serif text-[24px] leading-tight group-hover:text-gold transition-colors">
           {c.name}

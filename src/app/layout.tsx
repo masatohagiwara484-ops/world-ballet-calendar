@@ -3,6 +3,8 @@ import Script from 'next/script'
 import { Inter, Bodoni_Moda } from 'next/font/google'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
+import MotionProvider from '@/components/motion/MotionProvider'
+import StageEffects from '@/components/motion/StageEffects'
 import NewsletterPopup from '@/components/audience/NewsletterPopup'
 import { SITE_URL, SITE_NAME } from '@/lib/site'
 import { TP_DRIVE_SRC } from '@/lib/affiliate'
@@ -95,8 +97,11 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         <Navbar />
-        {children}
-        <Footer />
+        <MotionProvider>
+          {children}
+          <Footer />
+        </MotionProvider>
+        <StageEffects />
         <NewsletterPopup />
         {/* Travelpayouts Drive — affiliate network site script (see TP_DRIVE_SRC). */}
         {TP_DRIVE_SRC && <Script src={TP_DRIVE_SRC} strategy="afterInteractive" data-cmp-ab="2" />}
