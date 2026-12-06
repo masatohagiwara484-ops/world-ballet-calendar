@@ -103,7 +103,7 @@ export default function GoogleVenueMap({
   }
 
   return (
-    <div className={`relative overflow-hidden rounded-glass ${className}`}>
+    <div className={`relative isolate overflow-hidden rounded-glass ${className}`}>
       <APIProvider apiKey={apiKey}>
         <Map
           defaultCenter={center}

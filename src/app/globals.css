@@ -20,6 +20,8 @@ html.wboc-curtain-done #curtain-overlay {
    ========================================================================= */
 
 :root {
+  /* Height of the phone tab bar (Navbar) — 0 from md up. Bottom bars sit above it. */
+  --tabbar: 0px;
   /* Surfaces (paper) */
   --surface-base: #F3EEE6;
   --surface-elevated: #FBF8F3;
@@ -437,4 +439,10 @@ body {
 .lucid-cell-has:hover {
   background-color: rgba(255, 255, 255, 0.55);
   box-shadow: inset 0 0 22px rgba(199, 146, 255, 0.12);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --tabbar: calc(56px + env(safe-area-inset-bottom));
+  }
 }

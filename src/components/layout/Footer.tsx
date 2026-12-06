@@ -6,6 +6,7 @@ const EXPLORE = [
   { href: '/cities', label: 'Cities' },
   { href: '/map', label: 'Map' },
   { href: '/companies', label: 'Companies' },
+  { href: '/trip-planner', label: 'Trips' },
 ]
 
 const READ = [

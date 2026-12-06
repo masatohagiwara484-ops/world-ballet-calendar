@@ -225,7 +225,7 @@ export default async function CityPage({ params, searchParams }: Props) {
       </div>
 
       {/* Phone: the booking action stays in reach */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-stage-elevated border-t border-ivory px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center gap-3">
+      <div className="lg:hidden fixed bottom-[var(--tabbar)] inset-x-0 z-40 bg-stage-elevated border-t border-ivory px-4 pt-3 pb-3 md:pb-[max(12px,env(safe-area-inset-bottom))] flex items-center gap-3">
         <div className="flex-1 min-w-0">
           <p className="font-semibold text-[15px] truncate">{city.name}{stayLabel ? ` · ${stayLabel}` : ''}</p>
           <p className="text-xs text-ivory/70">Hotels near the house</p>

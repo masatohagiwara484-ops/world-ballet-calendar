@@ -100,7 +100,7 @@ export default function VenueMap({ venues, single = false, enableNearMe = false,
   }, [])
 
   return (
-    <div className={`relative overflow-hidden rounded-glass ${className}`}>
+    <div className={`relative isolate overflow-hidden rounded-glass ${className}`}>
       <MapContainer
         center={center}
         zoom={zoom}

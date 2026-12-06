@@ -41,7 +41,7 @@ src/
                 performances, works, people, map, journal, this-week, partners),
                 API routes, OG image routes, sitemap/robots
   components/   UI — trip search, shared PerformanceRow/CompanyRow, season
-                views (season/: timeline · openings · busiest weeks · trips),
+                views (season/: timeline · openings · busiest weeks; trips at /trip-planner),
                 branded controls (ui/: Picker, Calendar, DateRangeField),
                 venue maps, share cards, newsletter capture
   lib/          Core logic — data.ts (Supabase → bundled-dataset fallback),

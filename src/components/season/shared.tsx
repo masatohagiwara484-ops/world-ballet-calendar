@@ -22,12 +22,14 @@ export interface CalendarParams {
 
 export function viewHref(p: CalendarParams, extra: Record<string, string>, hash = '') {
   const q = new URLSearchParams()
-  if (p.view !== 'timeline') q.set('view', p.view)
+  // Trips has its own page (main tab); the other views live on /calendar.
+  const base = p.view === 'trips' ? '/trip-planner' : '/calendar'
+  if (p.view !== 'timeline' && p.view !== 'trips') q.set('view', p.view)
   if (p.kind !== 'all') q.set('kind', p.kind)
   if (p.region) q.set('region', p.region)
   for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v)
   const s = q.toString()
-  return `/calendar${s ? `?${s}` : ''}${hash}`
+  return `${base}${s ? `?${s}` : ''}${hash}`
 }
 
 export const short = (iso: string) => format(parseISO(iso), 'd MMM')
