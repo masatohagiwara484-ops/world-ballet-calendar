@@ -4,7 +4,6 @@ import type { Metadata } from 'next'
 import { ArrowLeft } from 'lucide-react'
 import { journal, getArticle } from '@/data/journal'
 import { getCompanies } from '@/lib/data'
-import GradientArt from '@/components/shared/GradientArt'
 import JournalBody from '@/components/journal/JournalBody'
 import NewsletterCapture from '@/components/audience/NewsletterCapture'
 import { PlanYourTrip } from '@/components/shared/PlanYourTrip'
@@ -89,15 +88,6 @@ export default async function ArticlePage({ params }: { params: { slug: string }
           <p className="mt-6 text-ivory/65 text-lg md:text-xl leading-relaxed font-light">
             {article.dek}
           </p>
-        </div>
-        <div className="max-w-4xl mx-auto mt-12">
-          <GradientArt
-            seed={article.heroSeed}
-            title={article.title}
-            badge={article.category}
-            className="aspect-[16/8] w-full rounded-glass"
-            monogramClassName="text-8xl"
-          />
         </div>
       </section>
 

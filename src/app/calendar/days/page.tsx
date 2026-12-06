@@ -37,7 +37,7 @@ export default async function CalendarDaysPage({ searchParams }: { searchParams:
           <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">What&rsquo;s on</p>
           <h1 className="mt-2 font-serif text-5xl md:text-7xl leading-[1] text-ivory">Day by day</h1>
           <p className="mt-3 font-serif italic text-lg md:text-xl text-ivory/75 max-w-2xl">
-            Choose a day, or drag across several. A dot means the house has confirmed a performance.
+            Choose a day — or a first and a last day for everything between. A dot means the house has confirmed a performance.
           </p>
         </header>
         <DayCalendar

@@ -5,7 +5,6 @@ import Link from 'next/link'
 import clsx from 'clsx'
 import { format, parseISO } from 'date-fns'
 import { ArrowUpRight, ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react'
-import GradientArt from '@/components/shared/GradientArt'
 import Picker from '@/components/ui/Picker'
 import { ticketTarget } from '@/components/shared/design'
 import { addDaysISO } from '@/lib/dates'
@@ -31,7 +30,7 @@ import {
 
 /**
  * The day-by-day calendar: filters and the count on the left, a month grid
- * on the right (click a day, drag — or Range — for several), the selection's
+ * on the right (click a day, then a second for the span; or drag), the selection's
  * performances below, grouped by day. Rendered in the drawer (any page) and
  * on /calendar/days.
  *
@@ -74,7 +73,6 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
     return { from, to }
   })
   const [month, setMonth] = useState(() => `${sel.from.slice(0, 7)}-01`)
-  const [rangeMode, setRangeMode] = useState(false)
   const [anchor, setAnchor] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const drag = useRef<{ start: string; moved: boolean } | null>(null)
@@ -101,6 +99,7 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
   // Mouse drag ends anywhere on the page.
   useEffect(() => {
     const up = () => {
+      if (drag.current?.moved) setAnchor(null)
       if (drag.current?.moved || justDragged.current) {
         // Swallow only the click this release produces (if any reaches a day).
         justDragged.current = true
@@ -114,12 +113,14 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
 
   const choose = (next: DaySelection) => {
     setSel(next)
+    setAnchor(null)
     if (next.from.slice(0, 7) !== month.slice(0, 7)) setMonth(`${next.from.slice(0, 7)}-01`)
   }
 
   const pickDay = (day: string, extend: boolean) => {
     if (day < today) return
-    if ((extend || rangeMode) && anchor) {
+    // A second day makes a span from the first; the next click starts afresh.
+    if (anchor && (extend || day !== anchor)) {
       setSel(span(anchor, day))
       setAnchor(null)
       return
@@ -235,17 +236,6 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => {
-              setRangeMode((v) => !v)
-              setAnchor(null)
-            }}
-            aria-pressed={rangeMode}
-            className={clsx(chip(rangeMode), 'mr-2')}
-          >
-            Range
-          </button>
-          <button
-            type="button"
             aria-label="Previous month"
             disabled={!canPrev}
             onClick={() => setMonth((m) => shiftMonth(m, -1))}
@@ -264,7 +254,7 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
         </div>
       </div>
       <p className="mt-1 text-xs text-ivory/60">
-        {rangeMode ? 'Tap the first day, then the last.' : 'Click a day — drag across days for a range.'} A dot is a confirmed performance.
+        Click a day, then a second day to see every day between. A dot is a confirmed performance.
       </p>
 
       <table className="mt-3 w-full table-fixed border-collapse" role="grid" aria-label={format(parseISO(month), 'MMMM yyyy')}>
@@ -311,7 +301,6 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
                             justDragged.current = true
                             return
                           }
-                          if (rangeMode) return // ranges by two taps
                           drag.current = { start: day, moved: false }
                           setSel({ from: day, to: day })
                         }}
@@ -363,22 +352,13 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
     </div>
   )
 
-  const art = (r: Run) => (
-    <GradientArt
-      seed={r.company.slug + r.title}
-      title={r.title}
-      className="w-14 h-[72px] md:w-16 md:h-20 rounded-[4px] flex-shrink-0"
-      monogramClassName="text-2xl"
-    />
-  )
 
   const nightRow = ({ run, night }: NightEntry) => {
     const t = night.ticket_url ? { url: night.ticket_url, isBoxOffice: false } : ticketTarget(run, run.company)
     const time = nightTime(night)
     return (
-      <li key={`${run.id}-${night.date}-${night.start_time ?? ''}`} className="grid grid-cols-[52px_auto_1fr] md:grid-cols-[64px_auto_1fr_auto] gap-x-4 gap-y-2 items-center py-4 border-b border-ivory/15">
+      <li key={`${run.id}-${night.date}-${night.start_time ?? ''}`} className="grid grid-cols-[52px_1fr] md:grid-cols-[64px_1fr_auto] gap-x-4 gap-y-2 items-center py-4 border-b border-ivory/15">
         <p className="text-sm font-semibold tabular-nums">{time ?? <span className="text-ivory/60 font-normal">Time tbc</span>}</p>
-        {art(run)}
         <div className="min-w-0">
           <p className="flex flex-wrap gap-x-2 text-[11px] font-semibold tracking-[0.12em] uppercase">
             <span className="text-gold">{run.kind === 'opera' ? 'Opera' : 'Ballet'}</span>
@@ -390,7 +370,7 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
             {run.company.name} · {night.venue || run.venue || run.company.venue} · {run.company.city}
           </p>
         </div>
-        <div className="col-span-3 md:col-span-1 flex gap-2 md:justify-end">
+        <div className="col-span-2 md:col-span-1 flex gap-2 md:justify-end">
           <Link href={`/performances/${run.id}`} className="h-10 px-4 inline-flex items-center rounded-full border border-ivory text-sm font-medium hover:bg-ivory hover:text-stage transition-colors">
             Details
           </Link>
@@ -445,8 +425,7 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
           </div>
           <ul>
             {toConfirm.map((r) => (
-              <li key={r.id} className="grid grid-cols-[auto_1fr] md:grid-cols-[auto_1fr_auto] gap-x-4 gap-y-2 items-center py-4 border-b border-ivory/15">
-                {art(r)}
+              <li key={r.id} className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-x-4 gap-y-2 items-center py-4 border-b border-ivory/15">
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-gold">{r.kind === 'opera' ? 'Opera' : 'Ballet'}</p>
                   <p className="mt-0.5 font-serif text-xl leading-tight">{r.title}</p>
@@ -457,7 +436,7 @@ export default function DayCalendar({ runs, today, initial, variant, onClose }: 
                     {runLabel(r)} · <span className="italic">{NIGHTS_TBC}</span>
                   </p>
                 </div>
-                <div className="col-span-2 md:col-span-1">
+                <div>
                   <Link href={`/performances/${r.id}`} className="h-10 px-4 inline-flex items-center rounded-full border border-ivory text-sm font-medium hover:bg-ivory hover:text-stage transition-colors">
                     Details
                   </Link>

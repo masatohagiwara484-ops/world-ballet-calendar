@@ -170,8 +170,8 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
 - **Day-by-day calendar** (What's on → Calendar): `DayCalendar` (`src/components/calendar/`)
   over the pure `src/lib/day-calendar.ts`. Any internal link to `/calendar/days` opens it as a
   right-side drawer (`CalendarDrawer`, runs from `/api/calendar-runs`, hourly); the page
-  `/calendar/days?from=&to=&kind=&region=&city=` is its shareable twin. Click a day, drag (or
-  Range / shift-click) for several; filters by kind, region, city. **A dot is a published
+  `/calendar/days?from=&to=&kind=&region=&city=` is its shareable twin. Click a day, then a second day
+  (or drag) for the span between; filters by kind, region, city. **A dot is a published
   night** — runs without nights are listed apart as "Running in this period — Nights to be
   confirmed" (`runsToConfirm`, via `playsIn`).
 - **`/trip-planner`** (main tab "Trips"; `?view=trips` on /calendar redirects here) =
