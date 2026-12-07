@@ -186,7 +186,7 @@ export function TimelineView({
   const colWidth = (lanes: number) => `calc(${lanes} * var(--lane))`
 
   return (
-    <section aria-label="Season timeline" className="min-w-0 [--lane:128px] md:[--lane:156px] [--gutter:64px] md:[--gutter:84px]">
+    <section aria-label="Season timeline" lang="en" className="min-w-0 [--lane:60px] md:[--lane:58px] [--gutter:56px] md:[--gutter:64px]">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80 mb-4">
         <span className="inline-flex items-center gap-2"><span className="w-3 h-5 rounded-[2px] bg-gold" />Ballet</span>
         <span className="inline-flex items-center gap-2"><span className="w-3 h-5 rounded-[2px] border border-gold bg-stage-elevated" />Opera</span>
@@ -208,13 +208,11 @@ export function TimelineView({
                 <Link
                   key={c.city}
                   href={`/cities/${c.slug}`}
-                  className="flex-shrink-0 px-3 py-2 border-r border-[rgba(25,23,20,0.16)] hover:text-gold"
+                  title={`${c.city}, ${c.country} · ${c.runs} ${c.runs === 1 ? 'run' : 'runs'}`}
+                  className="flex-shrink-0 px-1.5 py-1.5 border-r border-[rgba(25,23,20,0.16)] hover:text-gold"
                   style={{ width: colWidth(c.lanes) }}
                 >
-                  <span className="block font-serif text-[19px] md:text-[21px] leading-tight truncate">{c.city}</span>
-                  <span className="block text-[11px] text-ivory/70 truncate">
-                    {c.country} · {c.runs} {c.runs === 1 ? 'run' : 'runs'}
-                  </span>
+                  <span className="block font-serif text-[12px] leading-[1.15] line-clamp-2 hyphens-auto [overflow-wrap:anywhere]">{c.city}</span>
                 </Link>
               ))}
             </div>
@@ -276,26 +274,21 @@ export function TimelineView({
                         choose(on ? null : r.id)
                       }}
                       aria-label={label}
+                      title={label}
                       aria-expanded={on}
                       className={clsx(
-                        'absolute z-[2] rounded-[4px] overflow-hidden px-2.5 py-2 transition-shadow hover:shadow-[0_0_0_2px_rgba(25,23,20,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ivory',
+                        'absolute z-[2] rounded-[3px] overflow-hidden px-1 py-1 transition-shadow hover:shadow-[0_0_0_2px_rgba(25,23,20,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ivory',
                         ballet ? 'bg-gold text-stage' : 'bg-stage-elevated border border-gold text-ivory',
                         on && 'ring-2 ring-ivory ring-offset-2 ring-offset-stage'
                       )}
                       data-run={r.id}
-                      style={{ top: card.top + 1, height: card.height - 2, left: `calc(${card.lane} * var(--lane) + 4px)`, width: 'calc(var(--lane) - 8px)' }}
+                      style={{ top: card.top + 1, height: card.height - 2, left: `calc(${card.lane} * var(--lane) + 2px)`, width: 'calc(var(--lane) - 4px)' }}
                     >
                       {card.ticks?.map((t) => (
                         <span key={t} aria-hidden className={clsx('absolute left-0 w-[6px] border-t-2', ballet ? 'border-stage' : 'border-gold')} style={{ top: t }} />
                       ))}
-                      <span className="relative block">
-                        <span className="block font-serif text-[16px] md:text-[17px] leading-[1.15] line-clamp-2">{r.title}</span>
-                        {card.height >= 76 && (
-                          <span className={clsx('block mt-1 text-[11px] leading-snug', ballet ? 'text-stage/85' : 'text-ivory/70')}>
-                            {short(span.start)} – {short(span.end)}
-                          </span>
-                        )}
-                      </span>
+                      {/* Narrow cards: the title only; dates are in the tooltip and the sheet. */}
+                      <span className="relative block text-[10.5px] font-medium leading-[1.15] line-clamp-4 hyphens-auto [overflow-wrap:anywhere]">{r.title}</span>
                     </a>
                   )
                 })}
