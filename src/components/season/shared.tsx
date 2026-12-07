@@ -14,6 +14,8 @@ export interface CalendarParams {
   view: string
   kind: KindFilter
   region: string
+  /** Lowercase ISO country code, or '' for every country. */
+  country: string
   /** Raw search params — the per-view selection (run, city, week, from, show). */
   sel: Record<string, string | undefined>
 }
@@ -27,6 +29,7 @@ export function viewHref(p: CalendarParams, extra: Record<string, string>, hash 
   if (p.view !== 'timeline' && p.view !== 'trips') q.set('view', p.view)
   if (p.kind !== 'all') q.set('kind', p.kind)
   if (p.region) q.set('region', p.region)
+  if (p.country) q.set('country', p.country)
   for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v)
   const s = q.toString()
   return `${base}${s ? `?${s}` : ''}${hash}`

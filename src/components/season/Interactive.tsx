@@ -19,7 +19,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import Link from 'next/link'
 import clsx from 'clsx'
 import { format, parseISO } from 'date-fns'
-import { ArrowUpRight, X } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { addDaysISO } from '@/lib/dates'
 import { partnerOptions } from '@/lib/affiliate'
 import PartnerChoice from '@/components/shared/PartnerChoice'
@@ -88,6 +88,8 @@ function Pinned({ width, children, className }: { width: number | null; children
 /* ---------------- 1 · timeline ---------------- */
 
 const LANE = 30
+/** Width of one month on the timeline, px. */
+const MONTH_PX = 240
 
 export function TimelineView({
   runs,
@@ -102,8 +104,10 @@ export function TimelineView({
   to: string
   params: CalendarParams
 }) {
-  const rows = useMemo(() => timeline(runs, from, to), [runs, from, to])
   const total = daysBetween(from, to)
+  // A month is ~MONTH_PX wide, so a longer season scrolls rather than squeezes.
+  const track = Math.round((total / 30.44) * MONTH_PX)
+  const rows = useMemo(() => timeline(runs, from, to, track), [runs, from, to, track])
   const pct = (iso: string) => (daysBetween(from, iso) / total) * 100
   const months: string[] = []
   for (let m = from; m < to; m = format(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)), 'yyyy-MM-dd')) months.push(m)
@@ -114,6 +118,20 @@ export function TimelineView({
   const panel = useRef<HTMLDivElement>(null)
   const width = useVisibleWidth(scroller)
   const userPicked = useRef(false)
+  const axis = useRef<HTMLDivElement>(null)
+  const [year, setYear] = useState(from.slice(0, 4))
+
+  // The axis follows the rows sideways; the year shows where the left edge is.
+  const follow = useCallback(() => {
+    const el = scroller.current
+    if (!el) return
+    if (axis.current) axis.current.style.transform = `translateX(${-el.scrollLeft}px)`
+    const day = Math.min(total - 1, Math.max(0, Math.floor((el.scrollLeft / track) * total)))
+    setYear(addDaysISO(from, day).slice(0, 4))
+  }, [from, total, track])
+  const smooth = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
+  const goTo = (m: string) => scroller.current?.scrollTo({ left: (daysBetween(from, m) / total) * track, behavior: smooth() })
+  const page = (dir: number) => scroller.current?.scrollBy({ left: dir * (scroller.current.clientWidth - 160), behavior: smooth() })
 
   const choose = useCallback(
     (id: string | null) => {
@@ -141,48 +159,73 @@ export function TimelineView({
           </span>
           A performance
         </span>
-        <span className="md:hidden">Swipe sideways for later months →</span>
+        <span>Scroll sideways for later months →</span>
       </div>
       <p className="-mt-1 mb-3 text-[13px] text-ivory/70 max-w-3xl">
         A bar runs from a production&rsquo;s first night to its last — not every date inside it is a performance.
         Where the house has published its nights, each one is marked on the bar; open a bar for dates and times.
       </p>
 
-      <div ref={scroller} className="overflow-x-auto -mx-4 md:mx-0">
-        <div className="min-w-[1080px] px-4 md:px-0">
-          {/* Month axis */}
-          <div className="grid grid-cols-[150px_1fr] border-b border-ivory">
-            <span className="sticky left-0 bg-stage" />
-            <div className="relative h-8">
+      {/* Month axis — stays under the masthead while the rows scroll by, and
+          follows the rows sideways. The year beside it changes as you go. */}
+      <div className="sticky top-16 z-30 -mx-4 md:mx-0 bg-stage border-b border-ivory">
+        <div className="flex items-stretch">
+          {/* The year: its own column on wide screens, a framed tag at the right on phones. */}
+          <span
+            aria-live="polite"
+            className="absolute md:static right-3 top-1.5 z-10 md:z-auto flex-shrink-0 md:w-[76px] px-2 md:px-0 h-7 md:h-auto flex items-center bg-stage border border-ivory md:border-0 md:border-r md:border-[rgba(25,23,20,0.16)] rounded-[3px] md:rounded-none font-serif text-lg md:text-2xl leading-none"
+          >
+            {year}
+          </span>
+          <div className="relative flex-1 min-w-0 overflow-hidden h-10">
+            <div ref={axis} className="absolute inset-y-0 left-4 md:left-0 will-change-transform" style={{ width: track }}>
               {months.map((m) => (
-                <span
+                <button
                   key={m}
-                  className="absolute top-0 bottom-0 border-l border-ivory pl-1.5 text-xs font-semibold tracking-[0.08em] uppercase"
+                  type="button"
+                  onClick={() => goTo(m)}
+                  className="absolute top-0 bottom-0 border-l border-ivory pl-1.5 text-xs font-semibold tracking-[0.08em] uppercase hover:text-gold"
                   style={{ left: `${Math.max(0, pct(m))}%` }}
                 >
                   {format(parseISO(m), m.slice(5, 7) === '01' ? 'MMM yyyy' : 'MMM')}
-                </span>
+                </button>
               ))}
             </div>
           </div>
+          <span className="hidden md:flex w-[72px] items-center justify-end gap-1">
+            <button type="button" onClick={() => page(-1)} aria-label="Earlier months" className="w-8 h-8 rounded-full border border-[rgba(25,23,20,0.3)] hover:border-ivory flex items-center justify-center">
+              <ChevronLeft size={16} aria-hidden />
+            </button>
+            <button type="button" onClick={() => page(1)} aria-label="Later months" className="w-8 h-8 rounded-full border border-[rgba(25,23,20,0.3)] hover:border-ivory flex items-center justify-center">
+              <ChevronRight size={16} aria-hidden />
+            </button>
+          </span>
+        </div>
+      </div>
 
+      <div ref={scroller} onScroll={follow} className="overflow-x-auto -mx-4 md:mx-0 md:ml-[76px]">
+        <div className="px-4 md:pl-0 md:pr-[72px] box-content" style={{ width: track }}>
           {rows.map((c) => (
             <Fragment key={c.city}>
-              <div className="grid grid-cols-[150px_1fr] border-b border-[rgba(25,23,20,0.16)]">
-                <div className="sticky left-0 z-10 bg-stage py-2.5 pr-3">
-                  <Link href={`/cities/${c.slug}`} className="font-serif text-[22px] leading-tight hover:text-gold">
-                    {c.city}
+              <div className="border-b border-[rgba(25,23,20,0.16)] pt-2">
+                {/* The city travels with you sideways, framed so it reads over the bars. */}
+                <div className="sticky left-4 md:left-0 z-10 w-max mb-1">
+                  <Link
+                    href={`/cities/${c.slug}`}
+                    className="inline-flex items-baseline gap-2 bg-stage border border-ivory rounded-[3px] px-2.5 py-1 hover:text-gold"
+                  >
+                    <span className="font-serif text-[19px] leading-none">{c.city}</span>
+                    <span className="text-[11px] text-ivory/70">
+                      {c.country} · {c.runs} {c.runs === 1 ? 'run' : 'runs'}
+                    </span>
                   </Link>
-                  <p className="text-xs text-ivory/70">
-                    {c.runs} {c.runs === 1 ? 'run' : 'runs'}
-                  </p>
                 </div>
-                <div className="relative" style={{ height: c.lanes * LANE + 14 }}>
+                <div className="relative" style={{ height: c.lanes * LANE + 10 }}>
                   <span className="absolute top-0 bottom-0 border-l border-dashed border-gold" style={{ left: `${pct(today)}%` }} aria-hidden />
                   {c.bars.map((b) => {
                     const ballet = b.run.kind === 'ballet'
                     const on = selId === b.run.id
-                    const top = 7 + b.lane * LANE
+                    const top = 3 + b.lane * LANE
                     const href = viewHref(params, { run: b.run.id })
                     const span = runSpan(b.run) ?? { start: b.run.start_date, end: b.run.end_date }
                     const shown = nightsIn(b.run, from, to)
@@ -420,6 +463,11 @@ export function HeatmapView({ runs, today, firstWeek, params }: { runs: Run[]; t
                 </span>
               ))}
             </div>
+            {rows.length === 0 && (
+              <p className="py-4 text-[15px] text-ivory/75">
+                Nothing on stage in these weeks for this selection — the Timeline shows when it is.
+              </p>
+            )}
             {rows.map((r) => (
               <Fragment key={r.city}>
                 <div className="grid gap-1 items-center py-[3px]" style={cols}>

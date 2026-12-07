@@ -39,7 +39,7 @@ export default async function TripPlannerPage({ searchParams }: { searchParams: 
     .map((c) => ({ slug: citySlug(c.city), name: c.city, country: c.country, region: regionOf(c.country_code) }))
     .sort((a, b) => CITY_REGIONS.indexOf(a.region) - CITY_REGIONS.indexOf(b.region) || a.name.localeCompare(b.name))
 
-  const params: CalendarParams = { view: 'trips', kind, region: region ?? '', sel: searchParams }
+  const params: CalendarParams = { view: 'trips', kind, region: region ?? '', country: '', sel: searchParams }
 
   /** Same page with a filter changed — the traveller's dates and choices stay. */
   const href = (over: Partial<Record<'kind' | 'region', string>>) => {

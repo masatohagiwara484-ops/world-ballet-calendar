@@ -167,6 +167,9 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
 - **`/calendar`** (`src/app/calendar/page.tsx`) = three tabs over `prepareRuns()`
   in `src/lib/season.ts`: Timeline + Busiest weeks (client, `components/season/Interactive.tsx`,
   detail opens where tapped), Openings (server, `components/season/SeasonViews.tsx`).
+  Filters shared by all three: kind · region · country (`?country=`, `CountryFilter`; only
+  countries with runs). The timeline spans to the latest run's last night (`seasonEnd`); its month
+  bar is sticky and follows the rows sideways; city tags travel with the reader.
 - **Day-by-day calendar** (What's on → Calendar): `DayCalendar` (`src/components/calendar/`)
   over the pure `src/lib/day-calendar.ts`. Any internal link to `/calendar/days` opens it as a
   right-side drawer (`CalendarDrawer`, runs from `/api/calendar-runs`, hourly); the page

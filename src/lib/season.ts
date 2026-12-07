@@ -58,7 +58,7 @@ export function addMonthsISO(iso: string, n: number): string {
 export function prepareRuns(
   rows: Run[],
   today: string,
-  opts: { kind?: KindFilter; region?: CityRegion | null } = {}
+  opts: { kind?: KindFilter; region?: CityRegion | null; country?: string | null } = {}
 ): Run[] {
   const keep = new Map<string, Run>()
   for (const r of rows) {
@@ -67,6 +67,7 @@ export function prepareRuns(
     if (!span || span.end < today) continue
     if (opts.kind && opts.kind !== 'all' && r.kind !== opts.kind) continue
     if (opts.region && regionOf(r.company.country_code) !== opts.region) continue
+    if (opts.country && r.company.country_code?.toLowerCase() !== opts.country) continue
     const key = `${r.title.trim().toLowerCase()}|${r.start_date}|${r.end_date}|${r.company.city}`
     const prev = keep.get(key)
     if (!prev || (prev.company.type !== r.kind && r.company.type === r.kind)) keep.set(key, r)
@@ -74,6 +75,34 @@ export function prepareRuns(
   return [...keep.values()].sort(
     (a, b) => a.start_date.localeCompare(b.start_date) || a.title.localeCompare(b.title)
   )
+}
+
+/** The countries these runs play in (lowercase ISO code), most runs first — for the country filter. */
+export function countriesOf(runs: Run[]): { code: string; name: string; runs: number }[] {
+  const by = new Map<string, { code: string; name: string; runs: number }>()
+  for (const r of runs) {
+    const code = r.company.country_code?.toLowerCase()
+    if (!code) continue
+    const c = by.get(code) ?? { code, name: r.company.country, runs: 0 }
+    c.runs++
+    by.set(code, c)
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Where the timeline ends: the first of the month after the last night of the
+ * latest run, so every published run is on it — never less than `minMonths`.
+ */
+export function seasonEnd(runs: Run[], from: string, minMonths = 4): string {
+  let last = from
+  for (const r of runs) {
+    const end = runSpan(r)?.end
+    if (end && end > last) last = end
+  }
+  const to = addMonthsISO(last, 1)
+  const min = addMonthsISO(from, minMonths)
+  return to > min ? to : min
 }
 
 /* ---------------- 1 · timeline ---------------- */
