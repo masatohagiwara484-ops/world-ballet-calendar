@@ -87,9 +87,20 @@ function Pinned({ width, children, className }: { width: number | null; children
 
 /* ---------------- 1 · timeline ---------------- */
 
-const LANE = 30
+/**
+ * Two looks under comparison (owner, 2026-12-07) — one per preview branch:
+ *   'print' — the printed listing: ink rules, ballet filled, opera a velvet outline.
+ *   'band'  — the theatre's running order: alternate rows tinted, opera a pale velvet band.
+ */
+const LOOK: 'print' | 'band' = 'print'
+
+const LANE = 36
+const BAR = 28
 /** Width of one month on the timeline, px. */
 const MONTH_PX = 240
+/** Paper tints used by the 'band' look — opaque, so the sticky city column hides what passes under it. */
+const STRIPE = '#EAE5DC'
+const OPERA_BAND = '#DCC9C4'
 
 export function TimelineView({
   runs,
@@ -125,13 +136,21 @@ export function TimelineView({
   const follow = useCallback(() => {
     const el = scroller.current
     if (!el) return
-    if (axis.current) axis.current.style.transform = `translateX(${-el.scrollLeft}px)`
+    if (axis.current) {
+      axis.current.style.transform = `translateX(${-el.scrollLeft}px)`
+      // A month that began off the left edge keeps its name in view until the next one arrives.
+      for (const lab of axis.current.querySelectorAll<HTMLElement>('[data-month-label]')) {
+        const start = +lab.dataset.start!
+        const room = +lab.dataset.end! - start - lab.offsetWidth
+        lab.style.transform = `translateX(${Math.max(0, Math.min(el.scrollLeft - start, room))}px)`
+      }
+    }
     const day = Math.min(total - 1, Math.max(0, Math.floor((el.scrollLeft / track) * total)))
     setYear(addDaysISO(from, day).slice(0, 4))
   }, [from, total, track])
   const smooth = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
   const goTo = (m: string) => scroller.current?.scrollTo({ left: (daysBetween(from, m) / total) * track, behavior: smooth() })
-  const page = (dir: number) => scroller.current?.scrollBy({ left: dir * (scroller.current.clientWidth - 160), behavior: smooth() })
+  const page = (dir: number) => scroller.current?.scrollBy({ left: dir * (scroller.current.clientWidth - 200), behavior: smooth() })
 
   const choose = useCallback(
     (id: string | null) => {
@@ -146,11 +165,19 @@ export function TimelineView({
     if (selId && userPicked.current) reveal(panel.current)
   }, [selId])
 
+  const band = LOOK === 'band'
+  const barClass = (ballet: boolean) =>
+    ballet ? 'bg-gold text-stage' : band ? 'text-ivory' : 'border border-gold bg-stage text-gold'
+  const operaSwatch = band ? 'w-6 h-3 rounded-[2px]' : 'w-6 h-3 rounded-[2px] border border-gold bg-stage'
+
   return (
     <section aria-label="Season timeline" className="min-w-0">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80 mb-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80 mb-4">
         <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] bg-gold" />Ballet</span>
-        <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] border border-ivory bg-stage-elevated" />Opera</span>
+        <span className="inline-flex items-center gap-2">
+          <span className={operaSwatch} style={band ? { background: OPERA_BAND } : undefined} />
+          Opera
+        </span>
         <span className="inline-flex items-center gap-2"><span className="h-4 border-l border-dashed border-gold" />Today</span>
         <span className="inline-flex items-center gap-2">
           <span className="relative w-6 h-3 rounded-[2px] bg-gold">
@@ -159,40 +186,39 @@ export function TimelineView({
           </span>
           A performance
         </span>
-        <span>Scroll sideways for later months →</span>
+        <span className="text-ivory/65">A bar is a run, first night to last — not every date inside it is a performance.</span>
       </div>
-      <p className="-mt-1 mb-3 text-[13px] text-ivory/70 max-w-3xl">
-        A bar runs from a production&rsquo;s first night to its last — not every date inside it is a performance.
-        Where the house has published its nights, each one is marked on the bar; open a bar for dates and times.
-      </p>
 
-      {/* Month axis — stays under the masthead while the rows scroll by, and
-          follows the rows sideways. The year beside it changes as you go. */}
-      <div className="sticky top-16 z-30 -mx-4 md:mx-0 bg-stage border-b border-ivory">
-        <div className="flex items-stretch">
-          {/* The year: its own column on wide screens, a framed tag at the right on phones. */}
-          <span
-            aria-live="polite"
-            className="absolute md:static right-3 top-1.5 z-10 md:z-auto flex-shrink-0 md:w-[76px] px-2 md:px-0 h-7 md:h-auto flex items-center bg-stage border border-ivory md:border-0 md:border-r md:border-[rgba(25,23,20,0.16)] rounded-[3px] md:rounded-none font-serif text-lg md:text-2xl leading-none"
-          >
+      {/* Month axis — stays under the masthead while the rows scroll by and
+          follows them sideways. The year, in the city column, changes as you go. */}
+      <div className="sticky top-16 z-30 -mx-4 md:mx-0 bg-stage border-y border-ivory">
+        <div className="flex items-stretch h-10">
+          <span aria-live="polite" className="flex-shrink-0 w-[104px] md:w-[148px] pl-4 md:pl-0 flex items-center font-serif text-[22px] leading-none">
             {year}
           </span>
-          <div className="relative flex-1 min-w-0 overflow-hidden h-10">
-            <div ref={axis} className="absolute inset-y-0 left-4 md:left-0 will-change-transform" style={{ width: track }}>
-              {months.map((m) => (
-                <button
+          <div className="relative flex-1 min-w-0 overflow-hidden">
+            <div ref={axis} className="absolute inset-y-0 left-0 will-change-transform" style={{ width: track }}>
+              {months.map((m, i) => (
+                <span
                   key={m}
-                  type="button"
-                  onClick={() => goTo(m)}
-                  className="absolute top-0 bottom-0 border-l border-ivory pl-1.5 text-xs font-semibold tracking-[0.08em] uppercase hover:text-gold"
-                  style={{ left: `${Math.max(0, pct(m))}%` }}
+                  className="absolute top-0 bottom-0 border-l border-[rgba(25,23,20,0.35)]"
+                  style={{ left: `${Math.max(0, pct(m))}%`, width: `${((i < months.length - 1 ? pct(months[i + 1]) : 100) - Math.max(0, pct(m)))}%` }}
                 >
-                  {format(parseISO(m), m.slice(5, 7) === '01' ? 'MMM yyyy' : 'MMM')}
-                </button>
+                  <button
+                    type="button"
+                    data-month-label
+                    data-start={Math.round((Math.max(0, pct(m)) / 100) * track)}
+                    data-end={Math.round(((i < months.length - 1 ? pct(months[i + 1]) : 100) / 100) * track)}
+                    onClick={() => goTo(m)}
+                    className="h-full px-2 text-[11px] font-semibold tracking-[0.12em] uppercase whitespace-nowrap hover:text-gold"
+                  >
+                    {format(parseISO(m), m.slice(5, 7) === '01' ? 'MMM yyyy' : 'MMM')}
+                  </button>
+                </span>
               ))}
             </div>
           </div>
-          <span className="hidden md:flex w-[72px] items-center justify-end gap-1">
+          <span className="hidden md:flex w-[76px] items-center justify-end gap-1">
             <button type="button" onClick={() => page(-1)} aria-label="Earlier months" className="w-8 h-8 rounded-full border border-[rgba(25,23,20,0.3)] hover:border-ivory flex items-center justify-center">
               <ChevronLeft size={16} aria-hidden />
             </button>
@@ -203,96 +229,114 @@ export function TimelineView({
         </div>
       </div>
 
-      <div ref={scroller} onScroll={follow} className="overflow-x-auto -mx-4 md:mx-0 md:ml-[76px]">
-        <div className="px-4 md:pl-0 md:pr-[72px] box-content" style={{ width: track }}>
-          {rows.map((c) => (
-            <Fragment key={c.city}>
-              <div className="border-b border-[rgba(25,23,20,0.16)] pt-2">
-                {/* The city travels with you sideways, framed so it reads over the bars. */}
-                <div className="sticky left-4 md:left-0 z-10 w-max mb-1">
-                  <Link
-                    href={`/cities/${c.slug}`}
-                    className="inline-flex items-baseline gap-2 bg-stage border border-ivory rounded-[3px] px-2.5 py-1 hover:text-gold"
+      <div ref={scroller} onScroll={follow} className="overflow-x-auto -mx-4 md:mx-0">
+        <div className="w-max pr-4 md:pr-[76px]">
+          {rows.map((c, i) => {
+            const tint = band && i % 2 === 1 ? STRIPE : undefined
+            return (
+              <Fragment key={c.city}>
+                <div
+                  className={clsx('flex', band ? '' : 'border-b border-[rgba(25,23,20,0.16)]')}
+                  style={{ background: tint, width: 'max-content' }}
+                >
+                  {/* The city column travels with you sideways and hides what scrolls under it. */}
+                  <div
+                    className="sticky left-0 z-10 flex-shrink-0 w-[104px] md:w-[148px] pl-4 md:pl-0 pr-2 pt-2 pb-2 bg-stage"
+                    style={tint ? { background: tint } : undefined}
                   >
-                    <span className="font-serif text-[19px] leading-none">{c.city}</span>
-                    <span className="text-[11px] text-ivory/70">
-                      {c.country} · {c.runs} {c.runs === 1 ? 'run' : 'runs'}
-                    </span>
-                  </Link>
-                </div>
-                <div className="relative" style={{ height: c.lanes * LANE + 10 }}>
-                  <span className="absolute top-0 bottom-0 border-l border-dashed border-gold" style={{ left: `${pct(today)}%` }} aria-hidden />
-                  {c.bars.map((b) => {
-                    const ballet = b.run.kind === 'ballet'
-                    const on = selId === b.run.id
-                    const top = 3 + b.lane * LANE
-                    const href = viewHref(params, { run: b.run.id })
-                    const span = runSpan(b.run) ?? { start: b.run.start_date, end: b.run.end_date }
-                    const shown = nightsIn(b.run, from, to)
-                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(span.start, span.end)}, ${
-                      shown ? `${shown.length} ${shown.length === 1 ? 'performance' : 'performances'} shown` : NIGHTS_TBC.toLowerCase()
-                    }`
-                    const pick = (e: React.MouseEvent) => {
-                      e.preventDefault()
-                      choose(on ? null : b.run.id)
-                    }
-                    return (
-                      <span key={b.run.id}>
-                        <a
-                          href={href}
-                          onClick={pick}
-                          title={label}
-                          aria-label={label}
-                          aria-expanded={on}
-                          className={clsx(
-                            'absolute h-6 rounded-[3px] flex items-center px-2 overflow-hidden transition-shadow hover:shadow-[0_0_0_2px_rgba(25,23,20,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ivory',
-                            ballet ? 'bg-gold text-stage' : 'bg-stage-elevated border border-ivory text-ivory',
-                            on && 'ring-2 ring-brass ring-offset-2 ring-offset-stage'
-                          )}
-                          style={{ left: `${b.left}%`, width: `${b.width}%`, top }}
-                        >
-                          {b.ticks?.map((t) => (
-                            <span
-                              key={t}
-                              aria-hidden
-                              className={clsx('absolute bottom-0 h-[6px] border-l-2 -translate-x-1/2', ballet ? 'border-stage' : 'border-ivory')}
-                              style={{ left: `${t}%` }}
-                            />
-                          ))}
-                          {b.inside && <span className="relative text-xs font-medium whitespace-nowrap">{b.run.title}</span>}
-                        </a>
-                        {!b.inside && (
+                    <Link href={`/cities/${c.slug}`} className="block font-serif text-[18px] md:text-[20px] leading-tight hover:text-gold">
+                      {c.city}
+                    </Link>
+                    <p className="mt-0.5 text-[11px] leading-snug text-ivory/70">
+                      {c.country}
+                      <span className="hidden md:inline"> · {c.runs} {c.runs === 1 ? 'run' : 'runs'}</span>
+                    </p>
+                  </div>
+                  <div className="relative flex-shrink-0" style={{ width: track, height: Math.max(c.lanes * LANE + 12, 56) }}>
+                    {/* Month rules run down through the rows. */}
+                    {months.slice(1).map((m) => (
+                      <span key={m} aria-hidden className="absolute top-0 bottom-0 border-l border-[rgba(25,23,20,0.08)]" style={{ left: `${pct(m)}%` }} />
+                    ))}
+                    <span className="absolute top-0 bottom-0 border-l border-dashed border-gold" style={{ left: `${pct(today)}%` }} aria-hidden />
+                    {c.bars.map((b) => {
+                      const ballet = b.run.kind === 'ballet'
+                      const on = selId === b.run.id
+                      const top = 10 + b.lane * LANE
+                      const href = viewHref(params, { run: b.run.id })
+                      const span = runSpan(b.run) ?? { start: b.run.start_date, end: b.run.end_date }
+                      const shown = nightsIn(b.run, from, to)
+                      const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(span.start, span.end)}, ${
+                        shown ? `${shown.length} ${shown.length === 1 ? 'performance' : 'performances'} shown` : NIGHTS_TBC.toLowerCase()
+                      }`
+                      const pick = (e: React.MouseEvent) => {
+                        e.preventDefault()
+                        choose(on ? null : b.run.id)
+                      }
+                      return (
+                        <span key={b.run.id}>
                           <a
                             href={href}
                             onClick={pick}
-                            tabIndex={-1}
-                            aria-hidden
-                            className={clsx('absolute h-6 flex items-center text-xs font-medium whitespace-nowrap hover:underline', on && 'underline')}
-                            style={b.labelLeft ? { right: `calc(${100 - b.left}% + 6px)`, top } : { left: `calc(${b.left + b.width}% + 6px)`, top }}
+                            title={label}
+                            aria-label={label}
+                            aria-expanded={on}
+                            className={clsx(
+                              'absolute rounded-[3px] flex items-center overflow-clip transition-shadow hover:shadow-[0_0_0_2px_rgba(25,23,20,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ivory',
+                              barClass(ballet),
+                              on && 'ring-2 ring-brass ring-offset-2 ring-offset-stage'
+                            )}
+                            style={{ left: `${b.left}%`, width: `${b.width}%`, top, height: BAR, background: !ballet && band ? OPERA_BAND : undefined }}
                           >
-                            {b.run.title}
+                            {b.ticks?.map((t) => (
+                              <span
+                                key={t}
+                                aria-hidden
+                                className={clsx('absolute bottom-0 h-[6px] border-l-2 -translate-x-1/2', ballet ? 'border-stage' : 'border-gold')}
+                                style={{ left: `${t}%` }}
+                              />
+                            ))}
+                            {/* The title stays in view while the bar's start scrolls under the city column. */}
+                            {b.inside && (
+                              <span className="sticky left-[112px] md:left-[156px] px-2.5 text-[13px] font-medium whitespace-nowrap">{b.run.title}</span>
+                            )}
                           </a>
-                        )}
-                      </span>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* The run opens right here, under the row that was tapped. */}
-              {selected && selected.company.city === c.city && (
-                <Pinned width={width} className="py-3">
-                  <div ref={panel} className="scroll-mt-28 scroll-mb-4">
-                    <SelectedRun run={selected} runs={runs} today={today} onPick={choose} />
+                          {!b.inside && (
+                            <a
+                              href={href}
+                              onClick={pick}
+                              tabIndex={-1}
+                              aria-hidden
+                              className={clsx('absolute flex items-center text-[13px] font-medium whitespace-nowrap hover:underline', on && 'underline')}
+                              style={
+                                b.labelLeft
+                                  ? { right: `calc(${100 - b.left}% + 6px)`, top, height: BAR }
+                                  : { left: `calc(${b.left + b.width}% + 6px)`, top, height: BAR }
+                              }
+                            >
+                              {b.run.title}
+                            </a>
+                          )}
+                        </span>
+                      )
+                    })}
                   </div>
-                </Pinned>
-              )}
-            </Fragment>
-          ))}
+                </div>
+
+                {/* The run opens right here, under the row that was tapped. */}
+                {selected && selected.company.city === c.city && (
+                  <Pinned width={width} className="py-3">
+                    <div ref={panel} className="scroll-mt-28 scroll-mb-4">
+                      <SelectedRun run={selected} runs={runs} today={today} onPick={choose} />
+                    </div>
+                  </Pinned>
+                )}
+              </Fragment>
+            )
+          })}
         </div>
       </div>
       <p className="mt-3 text-xs text-ivory/70">
-        Bars span each house&apos;s published run, first to last night. Tap one for tickets and a stay fitted to it.
+        Scroll sideways for later months. Tap a bar for tickets and a stay fitted to it.
       </p>
     </section>
   )
