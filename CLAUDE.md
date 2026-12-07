@@ -168,8 +168,9 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
   in `src/lib/season.ts`: Timeline + Busiest weeks (client, `components/season/Interactive.tsx`,
   detail opens where tapped), Openings (server, `components/season/SeasonViews.tsx`).
   Filters shared by all three: kind · region · country (`?country=`, `CountryFilter`; only
-  countries with runs). The timeline spans to the latest run's last night (`seasonEnd`); its month
-  bar is sticky and follows the rows sideways; city tags travel with the reader.
+  countries with runs). The Timeline is vertical (owner, 2026-12-07): cities across a sticky header,
+  months down a sticky gutter, each run a card first → last night (`columns()`), to the
+  latest run's last night (`seasonEnd`); a tapped card opens a sheet.
 - **Day-by-day calendar** (What's on → Calendar): `DayCalendar` (`src/components/calendar/`)
   over the pure `src/lib/day-calendar.ts`. Any internal link to `/calendar/days` opens it as a
   right-side drawer (`CalendarDrawer`, runs from `/api/calendar-runs`, hourly); the page

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { byMonth, ENDED_RETENTION_DAYS, pageRetired, hasNightIn, isPastNight, nextOnStage, nightRows, nightState, playsIn, runSpan, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
-import { heatmap, ledger, planTrips, runsInWeek, timeline, type Run } from '../src/lib/season'
+import { columns, heatmap, ledger, planTrips, runsInWeek, timeline, type Run } from '../src/lib/season'
 import { icsFeed, zonedUtcStamp } from '../src/lib/calendar'
 import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
 import { toCast, toNightStatus, toTime } from './scrapers/normalize'
@@ -291,6 +291,9 @@ t('sync: lists, timeline, ledger and heatmap all count the same real nights', ()
   const bar = timeline([conf, tbc], '2026-12-01', '2027-01-01').flatMap((c) => c.bars)
   assert.equal(bar.find((b) => b.run.id === 'conf')!.ticks!.length, 3, 'one tick per real night')
   assert.equal(bar.find((b) => b.run.id === 'tbc')!.ticks, null)
+  const card = columns([conf, tbc], '2026-12-01', '2027-01-01').flatMap((c) => c.cards)
+  assert.equal(card.find((b) => b.run.id === 'conf')!.ticks!.length, 3, 'one tick per real night (columns)')
+  assert.equal(card.find((b) => b.run.id === 'tbc')!.ticks, null)
 
   const opens = ledger([conf, tbc], '2026-12-01', '2026-12-31').flatMap((w) => w.days.flatMap((d) => d.entries.map((e) => [d.date, e.type, e.run.id, e.night?.start_time ?? null])))
   // A matinée and an evening on the run's only date: one "one night" entry, not opens + last night the same day.

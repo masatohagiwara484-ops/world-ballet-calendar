@@ -30,7 +30,7 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]['key']
 
 const HEAD: Record<View, { eyebrow: string; title: string; lede: string }> = {
-  timeline: { eyebrow: 'Season at a glance', title: 'Every run, one line', lede: 'Each bar is a run from its first to its last night — see what overlaps at a glance.' },
+  timeline: { eyebrow: 'Season at a glance', title: 'City by city', lede: 'Cities across, months down — each card is a run from its first night to its last.' },
   openings: { eyebrow: 'The ledger', title: 'Openings & last nights', lede: 'Only the days something changes: a run begins, or after tonight it is gone.' },
   heatmap: { eyebrow: 'Where to be, and when', title: 'The busiest weeks', lede: 'The darker the square, the more you can see in a single stay.' },
 }

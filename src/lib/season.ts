@@ -191,6 +191,69 @@ export function timeline(runs: Run[], from: string, to: string, trackPx = 1000):
   return out.sort((a, b) => b.runs - a.runs || a.city.localeCompare(b.city))
 }
 
+/** One run on the vertical timeline: a card from its first night down to its last. */
+export interface ColumnCard {
+  run: Run
+  /** px from the top of the timeline. */
+  top: number
+  height: number
+  /** Side-by-side position inside the city's column (runs that overlap in time). */
+  lane: number
+  /** Published nights, px from the card's top; null when the house has not published them. */
+  ticks: number[] | null
+}
+
+export interface CityColumn {
+  city: string
+  slug: string
+  country: string
+  runs: number
+  lanes: number
+  cards: ColumnCard[]
+}
+
+/**
+ * The season turned on its side: one column per city, time running down.
+ * Each run is a card `pxPerDay` tall per day (at least `minPx`, so its title
+ * fits); runs whose cards would touch sit side by side in lanes.
+ */
+export function columns(runs: Run[], from: string, to: string, pxPerDay = 6, minPx = 52): CityColumn[] {
+  const total = daysBetween(from, to)
+  const byCity = new Map<string, Run[]>()
+  for (const r of runs) {
+    const span = runSpan(r)
+    if (!span || span.end < from || span.start >= to) continue
+    byCity.set(r.company.city, [...(byCity.get(r.company.city) ?? []), r])
+  }
+  const out: CityColumn[] = []
+  for (const [city, list] of byCity) {
+    const laneEnds: number[] = []
+    const sorted = [...list].sort((a, b) => runSpan(a)!.start.localeCompare(runSpan(b)!.start))
+    const cards = sorted.map((run) => {
+      const span = runSpan(run)!
+      const top = Math.max(0, daysBetween(from, span.start)) * pxPerDay
+      const bottom = Math.min(total, daysBetween(from, span.end) + 1) * pxPerDay
+      const height = Math.max(bottom - top, minPx)
+      const nights = nightsOf(run)
+      const ticks = nights
+        ? nights
+            .filter((n) => n.date >= from && n.date < to)
+            .map((n) => (daysBetween(from, n.date) + 0.5) * pxPerDay - top)
+            .filter((y, i, all) => y >= 0 && y <= height && all.indexOf(y) === i)
+        : null
+      let lane = laneEnds.findIndex((e) => e + 4 <= top)
+      if (lane < 0) {
+        laneEnds.push(top + height)
+        lane = laneEnds.length - 1
+      } else laneEnds[lane] = top + height
+      return { run, top, height, lane, ticks }
+    })
+    const c = list[0].company
+    out.push({ city, slug: citySlug(city), country: c.country, runs: list.length, lanes: laneEnds.length, cards })
+  }
+  return out.sort((a, b) => b.runs - a.runs || a.city.localeCompare(b.city))
+}
+
 /* ---------------- 2 · openings & last nights ---------------- */
 
 export interface LedgerEntry {
