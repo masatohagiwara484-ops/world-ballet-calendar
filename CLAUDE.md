@@ -165,8 +165,14 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
   Ballet media) + an always-visible search. Phones: a bottom tab bar (Home · What's on ·
   Search · Trips · Read); bottom-fixed bars sit at `bottom-[var(--tabbar)]`.
 - **`/calendar`** (`src/app/calendar/page.tsx`) = three tabs over `prepareRuns()`
-  in `src/lib/season.ts`: Timeline + Busiest weeks (client, `components/season/Interactive.tsx`,
-  detail opens where tapped), Openings (server, `components/season/SeasonViews.tsx`).
+  in `src/lib/season.ts`: Timeline = **Compare companies** (client, `components/season/Compare.tsx`),
+  Busiest weeks (client, `Interactive.tsx`, detail opens where tapped), Openings (server, `SeasonViews.tsx`).
+  Filters shared by all three: kind · region · country (`?country=`, `CountryFilter`; only
+  countries with runs). Compare companies (owner, 2026-12-09): the reader picks up to 10 companies
+  (`?compare=a,b,…`, remembered in localStorage) and reorders them by dragging the handle (or arrow
+  keys); one strip per company, each run a line |———| first → last night (`companyStrips()`), dots =
+  published nights, dashed = nights TBC, to the latest run's last night (`seasonEnd`); titles sit in
+  the list under the board. Region/country narrow only the "Add a company" list.
 - **Day-by-day calendar** (What's on → Calendar): `DayCalendar` (`src/components/calendar/`)
   over the pure `src/lib/day-calendar.ts`. Any internal link to `/calendar/days` opens it as a
   right-side drawer (`CalendarDrawer`, runs from `/api/calendar-runs`, hourly); the page

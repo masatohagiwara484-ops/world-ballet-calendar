@@ -58,7 +58,7 @@ export function addMonthsISO(iso: string, n: number): string {
 export function prepareRuns(
   rows: Run[],
   today: string,
-  opts: { kind?: KindFilter; region?: CityRegion | null } = {}
+  opts: { kind?: KindFilter; region?: CityRegion | null; country?: string | null } = {}
 ): Run[] {
   const keep = new Map<string, Run>()
   for (const r of rows) {
@@ -67,6 +67,7 @@ export function prepareRuns(
     if (!span || span.end < today) continue
     if (opts.kind && opts.kind !== 'all' && r.kind !== opts.kind) continue
     if (opts.region && regionOf(r.company.country_code) !== opts.region) continue
+    if (opts.country && r.company.country_code?.toLowerCase() !== opts.country) continue
     const key = `${r.title.trim().toLowerCase()}|${r.start_date}|${r.end_date}|${r.company.city}`
     const prev = keep.get(key)
     if (!prev || (prev.company.type !== r.kind && r.company.type === r.kind)) keep.set(key, r)
@@ -74,6 +75,34 @@ export function prepareRuns(
   return [...keep.values()].sort(
     (a, b) => a.start_date.localeCompare(b.start_date) || a.title.localeCompare(b.title)
   )
+}
+
+/** The countries these runs play in (lowercase ISO code), most runs first — for the country filter. */
+export function countriesOf(runs: Run[]): { code: string; name: string; runs: number }[] {
+  const by = new Map<string, { code: string; name: string; runs: number }>()
+  for (const r of runs) {
+    const code = r.company.country_code?.toLowerCase()
+    if (!code) continue
+    const c = by.get(code) ?? { code, name: r.company.country, runs: 0 }
+    c.runs++
+    by.set(code, c)
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Where the timeline ends: the first of the month after the last night of the
+ * latest run, so every published run is on it — never less than `minMonths`.
+ */
+export function seasonEnd(runs: Run[], from: string, minMonths = 4): string {
+  let last = from
+  for (const r of runs) {
+    const end = runSpan(r)?.end
+    if (end && end > last) last = end
+  }
+  const to = addMonthsISO(last, 1)
+  const min = addMonthsISO(from, minMonths)
+  return to > min ? to : min
 }
 
 /* ---------------- 1 · timeline ---------------- */
@@ -160,6 +189,77 @@ export function timeline(runs: Run[], from: string, to: string, trackPx = 1000):
     out.push({ city, slug: citySlug(city), country: c.country, runs: list.length, lanes: laneEnds.length, bars })
   }
   return out.sort((a, b) => b.runs - a.runs || a.city.localeCompare(b.city))
+}
+
+/** One run on the comparison strip: a line from first night to last, dots on published nights. */
+export interface StripLine {
+  run: Run
+  /** % of the track. */
+  left: number
+  width: number
+  lane: number
+  /** Published nights as % of the line's width; null when the house has not published them. */
+  dots: number[] | null
+}
+
+export interface CompanyStrip {
+  slug: string
+  name: string
+  city: string
+  country: string
+  lanes: number
+  lines: StripLine[]
+}
+
+/** The companies on offer for comparison: every company with a run in [from, to), most runs first. */
+export function companiesOf(runs: Run[]): { slug: string; name: string; city: string; country: string; country_code: string; runs: number }[] {
+  const by = new Map<string, { slug: string; name: string; city: string; country: string; country_code: string; runs: number }>()
+  for (const r of runs) {
+    const c = r.company
+    const e = by.get(c.slug) ?? { slug: c.slug, name: c.name, city: c.city, country: c.country, country_code: (c.country_code ?? '').toLowerCase(), runs: 0 }
+    e.runs++
+    by.set(c.slug, e)
+  }
+  return [...by.values()].sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name))
+}
+
+/**
+ * The comparison strips, one per chosen company in the reader's order. Runs
+ * that overlap in one company stack in lanes; a run's nights become dots.
+ */
+export function companyStrips(runs: Run[], slugs: string[], from: string, to: string): CompanyStrip[] {
+  const total = daysBetween(from, to)
+  const out: CompanyStrip[] = []
+  for (const slug of slugs) {
+    const list = runs
+      .filter((r) => r.company.slug === slug)
+      .map((r) => ({ r, span: runSpan(r) }))
+      .filter((x): x is { r: Run; span: { start: string; end: string } } => !!x.span && x.span.end >= from && x.span.start < to)
+      .sort((a, b) => a.span.start.localeCompare(b.span.start))
+    const laneEnds: number[] = []
+    const lines = list.map(({ r, span }) => {
+      const a = Math.max(0, daysBetween(from, span.start))
+      const b = Math.min(total, daysBetween(from, span.end) + 1)
+      let lane = laneEnds.findIndex((e) => e + 1 <= a)
+      if (lane < 0) {
+        laneEnds.push(b)
+        lane = laneEnds.length - 1
+      } else laneEnds[lane] = b
+      const w = Math.max(b - a, 1)
+      const nights = nightsOf(r)
+      const dots = nights
+        ? nights
+            .filter((n) => n.date >= from && n.date < to)
+            .map((n) => ((daysBetween(from, n.date) + 0.5 - a) / w) * 100)
+            .filter((x, i, all) => x >= 0 && x <= 100 && all.indexOf(x) === i)
+        : null
+      return { run: r, left: (a / total) * 100, width: (w / total) * 100, lane, dots }
+    })
+    const c = list[0]?.r.company ?? runs.find((r) => r.company.slug === slug)?.company
+    if (!c) continue
+    out.push({ slug, name: c.name, city: c.city, country: c.country, lanes: Math.max(1, laneEnds.length), lines })
+  }
+  return out
 }
 
 /* ---------------- 2 · openings & last nights ---------------- */

@@ -15,7 +15,7 @@
  * that scroller is pinned to the visible width (sticky + measured width) so it
  * never slides out of view.
  */
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import Link from 'next/link'
 import clsx from 'clsx'
 import { format, parseISO } from 'date-fns'
@@ -24,10 +24,8 @@ import { addDaysISO } from '@/lib/dates'
 import { partnerOptions } from '@/lib/affiliate'
 import PartnerChoice from '@/components/shared/PartnerChoice'
 import { KIND_LABEL } from '@/components/shared/design'
-import { formatRange } from '@/components/shared/format'
-import { daysBetween, heatmap, runsInWeek, timeline, type Run } from '@/lib/season'
-import { hasConfirmedNights, isPastNight, nightsIn, nightTime, runSpan, NIGHTS_TBC } from '@/lib/nights'
-import { timezoneOf } from '@/lib/geo'
+import { heatmap, runsInWeek, type Run } from '@/lib/season'
+import { hasConfirmedNights, nightsIn, nightTime, NIGHTS_TBC } from '@/lib/nights'
 import {
   Disclosure,
   TicketLink,
@@ -82,259 +80,6 @@ function Pinned({ width, children, className }: { width: number | null; children
     >
       {children}
     </div>
-  )
-}
-
-/* ---------------- 1 · timeline ---------------- */
-
-const LANE = 30
-
-export function TimelineView({
-  runs,
-  today,
-  from,
-  to,
-  params,
-}: {
-  runs: Run[]
-  today: string
-  from: string
-  to: string
-  params: CalendarParams
-}) {
-  const rows = useMemo(() => timeline(runs, from, to), [runs, from, to])
-  const total = daysBetween(from, to)
-  const pct = (iso: string) => (daysBetween(from, iso) / total) * 100
-  const months: string[] = []
-  for (let m = from; m < to; m = format(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)), 'yyyy-MM-dd')) months.push(m)
-
-  const [selId, setSelId] = useState<string | null>(() => (runs.some((r) => r.id === params.sel.run) ? params.sel.run! : null))
-  const selected = runs.find((r) => r.id === selId) ?? null
-  const scroller = useRef<HTMLDivElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const width = useVisibleWidth(scroller)
-  const userPicked = useRef(false)
-
-  const choose = useCallback(
-    (id: string | null) => {
-      userPicked.current = true
-      setSelId(id)
-      syncUrl(viewHref(params, id ? { run: id } : {}))
-    },
-    [params]
-  )
-
-  useEffect(() => {
-    if (selId && userPicked.current) reveal(panel.current)
-  }, [selId])
-
-  return (
-    <section aria-label="Season timeline" className="min-w-0">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80 mb-3">
-        <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] bg-gold" />Ballet</span>
-        <span className="inline-flex items-center gap-2"><span className="w-6 h-3 rounded-[2px] border border-ivory bg-stage-elevated" />Opera</span>
-        <span className="inline-flex items-center gap-2"><span className="h-4 border-l border-dashed border-gold" />Today</span>
-        <span className="inline-flex items-center gap-2">
-          <span className="relative w-6 h-3 rounded-[2px] bg-gold">
-            <span className="absolute bottom-0 left-[30%] h-[5px] border-l-2 border-stage" />
-            <span className="absolute bottom-0 left-[70%] h-[5px] border-l-2 border-stage" />
-          </span>
-          A performance
-        </span>
-        <span className="md:hidden">Swipe sideways for later months →</span>
-      </div>
-      <p className="-mt-1 mb-3 text-[13px] text-ivory/70 max-w-3xl">
-        A bar runs from a production&rsquo;s first night to its last — not every date inside it is a performance.
-        Where the house has published its nights, each one is marked on the bar; open a bar for dates and times.
-      </p>
-
-      <div ref={scroller} className="overflow-x-auto -mx-4 md:mx-0">
-        <div className="min-w-[1080px] px-4 md:px-0">
-          {/* Month axis */}
-          <div className="grid grid-cols-[150px_1fr] border-b border-ivory">
-            <span className="sticky left-0 bg-stage" />
-            <div className="relative h-8">
-              {months.map((m) => (
-                <span
-                  key={m}
-                  className="absolute top-0 bottom-0 border-l border-ivory pl-1.5 text-xs font-semibold tracking-[0.08em] uppercase"
-                  style={{ left: `${Math.max(0, pct(m))}%` }}
-                >
-                  {format(parseISO(m), m.slice(5, 7) === '01' ? 'MMM yyyy' : 'MMM')}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {rows.map((c) => (
-            <Fragment key={c.city}>
-              <div className="grid grid-cols-[150px_1fr] border-b border-[rgba(25,23,20,0.16)]">
-                <div className="sticky left-0 z-10 bg-stage py-2.5 pr-3">
-                  <Link href={`/cities/${c.slug}`} className="font-serif text-[22px] leading-tight hover:text-gold">
-                    {c.city}
-                  </Link>
-                  <p className="text-xs text-ivory/70">
-                    {c.runs} {c.runs === 1 ? 'run' : 'runs'}
-                  </p>
-                </div>
-                <div className="relative" style={{ height: c.lanes * LANE + 14 }}>
-                  <span className="absolute top-0 bottom-0 border-l border-dashed border-gold" style={{ left: `${pct(today)}%` }} aria-hidden />
-                  {c.bars.map((b) => {
-                    const ballet = b.run.kind === 'ballet'
-                    const on = selId === b.run.id
-                    const top = 7 + b.lane * LANE
-                    const href = viewHref(params, { run: b.run.id })
-                    const span = runSpan(b.run) ?? { start: b.run.start_date, end: b.run.end_date }
-                    const shown = nightsIn(b.run, from, to)
-                    const label = `${b.run.title}, ${b.run.company.name}, ${formatRange(span.start, span.end)}, ${
-                      shown ? `${shown.length} ${shown.length === 1 ? 'performance' : 'performances'} shown` : NIGHTS_TBC.toLowerCase()
-                    }`
-                    const pick = (e: React.MouseEvent) => {
-                      e.preventDefault()
-                      choose(on ? null : b.run.id)
-                    }
-                    return (
-                      <span key={b.run.id}>
-                        <a
-                          href={href}
-                          onClick={pick}
-                          title={label}
-                          aria-label={label}
-                          aria-expanded={on}
-                          className={clsx(
-                            'absolute h-6 rounded-[3px] flex items-center px-2 overflow-hidden transition-shadow hover:shadow-[0_0_0_2px_rgba(25,23,20,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ivory',
-                            ballet ? 'bg-gold text-stage' : 'bg-stage-elevated border border-ivory text-ivory',
-                            on && 'ring-2 ring-brass ring-offset-2 ring-offset-stage'
-                          )}
-                          style={{ left: `${b.left}%`, width: `${b.width}%`, top }}
-                        >
-                          {b.ticks?.map((t) => (
-                            <span
-                              key={t}
-                              aria-hidden
-                              className={clsx('absolute bottom-0 h-[6px] border-l-2 -translate-x-1/2', ballet ? 'border-stage' : 'border-ivory')}
-                              style={{ left: `${t}%` }}
-                            />
-                          ))}
-                          {b.inside && <span className="relative text-xs font-medium whitespace-nowrap">{b.run.title}</span>}
-                        </a>
-                        {!b.inside && (
-                          <a
-                            href={href}
-                            onClick={pick}
-                            tabIndex={-1}
-                            aria-hidden
-                            className={clsx('absolute h-6 flex items-center text-xs font-medium whitespace-nowrap hover:underline', on && 'underline')}
-                            style={b.labelLeft ? { right: `calc(${100 - b.left}% + 6px)`, top } : { left: `calc(${b.left + b.width}% + 6px)`, top }}
-                          >
-                            {b.run.title}
-                          </a>
-                        )}
-                      </span>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* The run opens right here, under the row that was tapped. */}
-              {selected && selected.company.city === c.city && (
-                <Pinned width={width} className="py-3">
-                  <div ref={panel} className="scroll-mt-28 scroll-mb-4">
-                    <SelectedRun run={selected} runs={runs} today={today} onPick={choose} />
-                  </div>
-                </Pinned>
-              )}
-            </Fragment>
-          ))}
-        </div>
-      </div>
-      <p className="mt-3 text-xs text-ivory/70">
-        Bars span each house&apos;s published run, first to last night. Tap one for tickets and a stay fitted to it.
-      </p>
-    </section>
-  )
-}
-
-function SelectedRun({ run, runs, today, onPick }: { run: Run; runs: Run[]; today: string; onPick: (id: string | null) => void }) {
-  const checkIn = run.start_date > today ? run.start_date : today
-  const lastOut = addDaysISO(run.end_date, 1)
-  const out = addDaysISO(checkIn, 2) < lastOut ? addDaysISO(checkIn, 2) : lastOut
-  const also = runs.filter((r) => r.id !== run.id && r.company.city === run.company.city && r.start_date <= run.end_date && r.end_date >= checkIn)
-  const venue = run.venue ?? run.company.venue
-  return (
-    <div role="region" aria-label={`${run.title} — details`} className="border border-ivory bg-stage-elevated rounded-[6px] p-5 md:p-6 relative motion-safe:animate-rise-in">
-      <button type="button" onClick={() => onPick(null)} aria-label="Close" className="absolute top-3 right-3 w-10 h-10 inline-flex items-center justify-center rounded-full hover:bg-stage-raised">
-        <X size={18} aria-hidden />
-      </button>
-      <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
-        <div className="pr-10">
-          <p className={eyebrow}>
-            {KIND_LABEL[run.kind]} · {run.company.city}
-          </p>
-          <Link href={`/performances/${run.id}`} className="block mt-1.5 font-serif text-3xl md:text-4xl leading-tight hover:text-gold">
-            {run.title}
-          </Link>
-          <p className="mt-1 text-[15px] text-ivory/75">
-            {run.company.name}
-            {venue ? ` · ${venue}` : ''} · {formatRange(run.start_date, run.end_date)}
-          </p>
-          <NightsLine run={run} from={checkIn} />
-          {also.length > 0 && (
-            <p className="mt-2 text-sm">
-              Also in {run.company.city} then:{' '}
-              {also.slice(0, 3).map((r, i) => (
-                <span key={r.id}>
-                  {i > 0 && ', '}
-                  <button type="button" onClick={() => onPick(r.id)} className="font-semibold underline-offset-2 hover:text-gold hover:underline">
-                    {r.title}
-                  </button>
-                </span>
-              ))}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <TicketLink run={run} className="!bg-gold !text-stage !border-gold h-12 min-h-[48px] px-5" />
-          <PartnerChoice
-            options={partnerOptions('hotels', { ...ctxFor(run, checkIn, out), placement: 'cal-timeline' })}
-            need="hotels"
-            title={`Hotels · ${run.company.city}, ${stayRange(checkIn, out)}`}
-            className={outline + ' min-h-[48px]'}
-          >
-            Hotels, {stayRange(checkIn, out)} <ArrowUpRight size={14} aria-hidden />
-          </PartnerChoice>
-          <Link href={`/performances/${run.id}`} className={outline + ' min-h-[48px]'}>
-            Details
-          </Link>
-        </div>
-      </div>
-      <Disclosure className="mt-3" />
-    </div>
-  )
-}
-
-/** The run's next published nights, or the honest "to be confirmed". */
-function NightsLine({ run, from }: { run: Run; from: string }) {
-  // Tonight's show drops off once its curtain is up — decided after mount, so
-  // the server-rendered panel and hydration never disagree about the clock.
-  const [now, setNow] = useState<Date | null>(null)
-  useEffect(() => setNow(new Date()), [])
-  const tz = timezoneOf(run.company.city, run.company.country_code)
-  const ahead = nightsIn(run, from, '9999-12-31')?.filter((n) => !now || !isPastNight(n, tz, now)) ?? null
-  if (!ahead) return <p className="mt-1 text-sm text-ivory/70">{NIGHTS_TBC} — check the box office for the exact nights.</p>
-  if (!ahead.length) return null
-  return (
-    <p className="mt-1 text-sm text-ivory/85">
-      <span className="font-semibold">Next nights: </span>
-      {ahead.slice(0, 4).map((n, i) => (
-        <span key={`${n.date}${n.start_time ?? ''}`}>
-          {i > 0 && ' · '}
-          {format(parseISO(n.date), 'EEE d MMM')}
-          {nightTime(n) ? ` ${nightTime(n)}` : ''}
-        </span>
-      ))}
-      {ahead.length > 4 && ` · +${ahead.length - 4} more`}
-    </p>
   )
 }
 
@@ -420,6 +165,11 @@ export function HeatmapView({ runs, today, firstWeek, params }: { runs: Run[]; t
                 </span>
               ))}
             </div>
+            {rows.length === 0 && (
+              <p className="py-4 text-[15px] text-ivory/75">
+                Nothing on stage in these weeks for this selection — the Timeline shows when it is.
+              </p>
+            )}
             {rows.map((r) => (
               <Fragment key={r.city}>
                 <div className="grid gap-1 items-center py-[3px]" style={cols}>

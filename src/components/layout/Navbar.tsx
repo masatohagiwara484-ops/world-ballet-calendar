@@ -41,7 +41,7 @@ const GROUPS: NavGroup[] = [
     match: ['/calendar', '/this-week', '/performances', '/works', '/people'],
     items: [
       { href: '/calendar/days', label: 'Calendar', note: 'Day by day' },
-      { href: '/calendar', label: 'Timeline', note: 'Every run, one line' },
+      { href: '/calendar', label: 'Timeline', note: 'Compare companies' },
       { href: '/calendar?view=openings', label: 'Openings', note: 'First and last nights' },
       { href: '/calendar?view=heatmap', label: 'Busiest weeks', note: 'Where to be, and when' },
       { href: '/this-week', label: 'This week', note: 'On stage in the next seven days' },
