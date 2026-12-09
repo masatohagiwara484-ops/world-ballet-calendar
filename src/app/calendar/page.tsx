@@ -6,9 +6,10 @@ import { CalendarPlus } from 'lucide-react'
 import { getPerformances } from '@/lib/data'
 import { CITY_REGIONS, type CityRegion } from '@/lib/geo'
 import { addDaysISO, todayISO } from '@/lib/dates'
-import { countriesOf, mondayOf, monthStart, prepareRuns, seasonEnd, type KindFilter } from '@/lib/season'
+import { companiesOf, countriesOf, mondayOf, monthStart, prepareRuns, seasonEnd, type KindFilter } from '@/lib/season'
 import { LedgerView, SubscribeCard } from '@/components/season/SeasonViews'
-import { TimelineView, HeatmapView } from '@/components/season/Interactive'
+import { HeatmapView } from '@/components/season/Interactive'
+import CompareBoard from '@/components/season/Compare'
 import CountryFilter from '@/components/season/CountryFilter'
 import type { CalendarParams } from '@/components/season/shared'
 import type { Run } from '@/lib/season'
@@ -30,7 +31,7 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]['key']
 
 const HEAD: Record<View, { eyebrow: string; title: string; lede: string }> = {
-  timeline: { eyebrow: 'Season at a glance', title: 'City by city', lede: 'Cities across, months down — each card is a run from its first night to its last.' },
+  timeline: { eyebrow: 'Season at a glance', title: 'Compare companies', lede: 'Choose the companies you follow and line their seasons up, month by month.' },
   openings: { eyebrow: 'The ledger', title: 'Openings & last nights', lede: 'Only the days something changes: a run begins, or after tonight it is gone.' },
   heatmap: { eyebrow: 'Where to be, and when', title: 'The busiest weeks', lede: 'The darker the square, the more you can see in a single stay.' },
 }
@@ -57,6 +58,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
   const countries = countriesOf(inRegion)
   const asked = (searchParams.country ?? '').toLowerCase()
   const country = countries.some((c) => c.code === asked) ? asked : ''
+  // The comparison board keeps a company the reader chose whatever the region /
+  // country filters say — those narrow only what is offered for adding.
+  const pool = view === 'timeline' ? prepareRuns(rows, today, { kind }) : []
   const runs = country ? inRegion.filter((r) => r.company.country_code?.toLowerCase() === country) : inRegion
 
   // The client views (timeline, heatmap) get only the fields they render —
@@ -184,7 +188,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: SP 
             </p>
           </div>
         ) : view === 'timeline' ? (
-          <TimelineView runs={runs.map(slim)} today={today} from={monthStart(today)} to={seasonEnd(runs, monthStart(today))} params={params} />
+          <CompareBoard
+            pool={pool.map(slim)}
+            offered={companiesOf(runs)}
+            today={today}
+            from={monthStart(today)}
+            to={seasonEnd(pool, monthStart(today))}
+            params={params}
+          />
         ) : view === 'openings' ? (
           <LedgerView runs={runs} today={today} to={addDaysISO(today, 28)} params={params} />
         ) : (

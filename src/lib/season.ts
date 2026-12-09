@@ -191,67 +191,75 @@ export function timeline(runs: Run[], from: string, to: string, trackPx = 1000):
   return out.sort((a, b) => b.runs - a.runs || a.city.localeCompare(b.city))
 }
 
-/** One run on the vertical timeline: a card from its first night down to its last. */
-export interface ColumnCard {
+/** One run on the comparison strip: a line from first night to last, dots on published nights. */
+export interface StripLine {
   run: Run
-  /** px from the top of the timeline. */
-  top: number
-  height: number
-  /** Side-by-side position inside the city's column (runs that overlap in time). */
+  /** % of the track. */
+  left: number
+  width: number
   lane: number
-  /** Published nights, px from the card's top; null when the house has not published them. */
-  ticks: number[] | null
+  /** Published nights as % of the line's width; null when the house has not published them. */
+  dots: number[] | null
 }
 
-export interface CityColumn {
-  city: string
+export interface CompanyStrip {
   slug: string
+  name: string
+  city: string
   country: string
-  runs: number
   lanes: number
-  cards: ColumnCard[]
+  lines: StripLine[]
+}
+
+/** The companies on offer for comparison: every company with a run in [from, to), most runs first. */
+export function companiesOf(runs: Run[]): { slug: string; name: string; city: string; country: string; country_code: string; runs: number }[] {
+  const by = new Map<string, { slug: string; name: string; city: string; country: string; country_code: string; runs: number }>()
+  for (const r of runs) {
+    const c = r.company
+    const e = by.get(c.slug) ?? { slug: c.slug, name: c.name, city: c.city, country: c.country, country_code: (c.country_code ?? '').toLowerCase(), runs: 0 }
+    e.runs++
+    by.set(c.slug, e)
+  }
+  return [...by.values()].sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name))
 }
 
 /**
- * The season turned on its side: one column per city, time running down.
- * Each run is a card `pxPerDay` tall per day (at least `minPx`, so its title
- * fits); runs whose cards would touch sit side by side in lanes.
+ * The comparison strips, one per chosen company in the reader's order. Runs
+ * that overlap in one company stack in lanes; a run's nights become dots.
  */
-export function columns(runs: Run[], from: string, to: string, pxPerDay = 6, minPx = 52): CityColumn[] {
+export function companyStrips(runs: Run[], slugs: string[], from: string, to: string): CompanyStrip[] {
   const total = daysBetween(from, to)
-  const byCity = new Map<string, Run[]>()
-  for (const r of runs) {
-    const span = runSpan(r)
-    if (!span || span.end < from || span.start >= to) continue
-    byCity.set(r.company.city, [...(byCity.get(r.company.city) ?? []), r])
-  }
-  const out: CityColumn[] = []
-  for (const [city, list] of byCity) {
+  const out: CompanyStrip[] = []
+  for (const slug of slugs) {
+    const list = runs
+      .filter((r) => r.company.slug === slug)
+      .map((r) => ({ r, span: runSpan(r) }))
+      .filter((x): x is { r: Run; span: { start: string; end: string } } => !!x.span && x.span.end >= from && x.span.start < to)
+      .sort((a, b) => a.span.start.localeCompare(b.span.start))
     const laneEnds: number[] = []
-    const sorted = [...list].sort((a, b) => runSpan(a)!.start.localeCompare(runSpan(b)!.start))
-    const cards = sorted.map((run) => {
-      const span = runSpan(run)!
-      const top = Math.max(0, daysBetween(from, span.start)) * pxPerDay
-      const bottom = Math.min(total, daysBetween(from, span.end) + 1) * pxPerDay
-      const height = Math.max(bottom - top, minPx)
-      const nights = nightsOf(run)
-      const ticks = nights
+    const lines = list.map(({ r, span }) => {
+      const a = Math.max(0, daysBetween(from, span.start))
+      const b = Math.min(total, daysBetween(from, span.end) + 1)
+      let lane = laneEnds.findIndex((e) => e + 1 <= a)
+      if (lane < 0) {
+        laneEnds.push(b)
+        lane = laneEnds.length - 1
+      } else laneEnds[lane] = b
+      const w = Math.max(b - a, 1)
+      const nights = nightsOf(r)
+      const dots = nights
         ? nights
             .filter((n) => n.date >= from && n.date < to)
-            .map((n) => (daysBetween(from, n.date) + 0.5) * pxPerDay - top)
-            .filter((y, i, all) => y >= 0 && y <= height && all.indexOf(y) === i)
+            .map((n) => ((daysBetween(from, n.date) + 0.5 - a) / w) * 100)
+            .filter((x, i, all) => x >= 0 && x <= 100 && all.indexOf(x) === i)
         : null
-      let lane = laneEnds.findIndex((e) => e + 4 <= top)
-      if (lane < 0) {
-        laneEnds.push(top + height)
-        lane = laneEnds.length - 1
-      } else laneEnds[lane] = top + height
-      return { run, top, height, lane, ticks }
+      return { run: r, left: (a / total) * 100, width: (w / total) * 100, lane, dots }
     })
-    const c = list[0].company
-    out.push({ city, slug: citySlug(city), country: c.country, runs: list.length, lanes: laneEnds.length, cards })
+    const c = list[0]?.r.company ?? runs.find((r) => r.company.slug === slug)?.company
+    if (!c) continue
+    out.push({ slug, name: c.name, city: c.city, country: c.country, lanes: Math.max(1, laneEnds.length), lines })
   }
-  return out.sort((a, b) => b.runs - a.runs || a.city.localeCompare(b.city))
+  return out
 }
 
 /* ---------------- 2 · openings & last nights ---------------- */

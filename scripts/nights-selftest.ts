@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { byMonth, ENDED_RETENTION_DAYS, pageRetired, hasNightIn, isPastNight, nextOnStage, nightRows, nightState, playsIn, runSpan, nightsIn, nightsLabel, nightsOf, venueNow, NIGHTS_TBC } from '../src/lib/nights'
 import { timezoneOf } from '../src/lib/geo'
-import { columns, heatmap, ledger, planTrips, runsInWeek, timeline, type Run } from '../src/lib/season'
+import { companyStrips, heatmap, ledger, planTrips, runsInWeek, timeline, type Run } from '../src/lib/season'
 import { icsFeed, zonedUtcStamp } from '../src/lib/calendar'
 import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
 import { toCast, toNightStatus, toTime } from './scrapers/normalize'
@@ -291,9 +291,14 @@ t('sync: lists, timeline, ledger and heatmap all count the same real nights', ()
   const bar = timeline([conf, tbc], '2026-12-01', '2027-01-01').flatMap((c) => c.bars)
   assert.equal(bar.find((b) => b.run.id === 'conf')!.ticks!.length, 3, 'one tick per real night')
   assert.equal(bar.find((b) => b.run.id === 'tbc')!.ticks, null)
-  const card = columns([conf, tbc], '2026-12-01', '2027-01-01').flatMap((c) => c.cards)
-  assert.equal(card.find((b) => b.run.id === 'conf')!.ticks!.length, 3, 'one tick per real night (columns)')
-  assert.equal(card.find((b) => b.run.id === 'tbc')!.ticks, null)
+  const strip = companyStrips([conf, tbc], [conf.company.slug, tbc.company.slug], '2026-12-01', '2027-01-01').flatMap((c) => c.lines)
+  assert.equal(strip.find((l) => l.run.id === 'conf')!.dots!.length, 3, 'one dot per real night (comparison strip)')
+  assert.equal(strip.find((l) => l.run.id === 'tbc')!.dots, null)
+  // The reader's order is the board's order; overlapping runs of one company stack in lanes.
+  const twin = mk('twin', PAR, '2026-12-10', '2026-12-28')
+  const board = companyStrips([conf, tbc, twin], [PAR.slug, LON.slug], '2026-12-01', '2027-01-01')
+  assert.deepEqual(board.map((c) => c.slug), [PAR.slug, LON.slug], 'strips follow the chosen order')
+  assert.equal(board[0].lanes, 2, 'overlapping runs take a second lane')
 
   const opens = ledger([conf, tbc], '2026-12-01', '2026-12-31').flatMap((w) => w.days.flatMap((d) => d.entries.map((e) => [d.date, e.type, e.run.id, e.night?.start_time ?? null])))
   // A matinée and an evening on the run's only date: one "one night" entry, not opens + last night the same day.
