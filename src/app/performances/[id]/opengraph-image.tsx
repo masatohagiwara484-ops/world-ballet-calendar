@@ -1,4 +1,4 @@
-import { getPerformances } from '@/lib/data'
+import { getPerformanceById } from '@/lib/data'
 import { formatRange } from '@/components/shared/format'
 import { KIND_LABEL } from '@/components/shared/design'
 import { hasConfirmedNights, nightsOf, NIGHTS_TBC } from '@/lib/nights'
@@ -7,6 +7,13 @@ import { renderOgCard, accentFor, OG_SIZE, OG_CONTENT_TYPE } from '@/lib/og'
 export const alt = 'Performance on première'
 export const size = OG_SIZE
 export const contentType = OG_CONTENT_TYPE
+// Cached (ISR) instead of drawn on every request: rendered the first time a
+// card is asked for, then re-drawn at most hourly. No ids are prebuilt;
+// dynamicParams (default true) renders any id on demand.
+export const revalidate = 3600
+export function generateStaticParams() {
+  return []
+}
 
 function subtitleFor(p: Parameters<typeof nightsOf>[0]): string {
   const range = formatRange(p.start_date, p.end_date)
@@ -17,8 +24,8 @@ function subtitleFor(p: Parameters<typeof nightsOf>[0]): string {
 }
 
 export default async function Image({ params }: { params: { id: string } }) {
-  const all = await getPerformances()
-  const p = all.find((x) => x.id === params.id)
+  // Just this run — the same row the full list used to be searched for.
+  const p = await getPerformanceById(params.id)
   if (!p) {
     return renderOgCard({ eyebrow: 'Ballet & Opera', title: 'première' })
   }
