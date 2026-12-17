@@ -196,23 +196,59 @@ export async function getCompanyBySlug(slug: string): Promise<Company | null> {
 export async function getPerformances(
   query: PerformanceQuery = {}
 ): Promise<PerformanceWithCompany[]> {
+  return loadPerformances(query)
+}
+
+/**
+ * Narrow reads for a single performance page — the same rows getPerformances()
+ * would return, filtered in the database instead of after loading every run.
+ * Additive: the frozen getters above are unchanged.
+ *   - `id`:      the one run with this id (or none).
+ *   - `endFrom`: every run whose stored end_date is on/after this ISO date —
+ *                a raw end_date test, NOT a "plays in" window (see inWindow).
+ */
+interface Narrow {
+  id?: string
+  endFrom?: string
+}
+
+/** One published run by id, or null. Same row, same shape as getPerformances().find(). */
+export async function getPerformanceById(id: string): Promise<PerformanceWithCompany | null> {
+  const rows = await loadPerformances({}, { id })
+  return rows.find((p) => p.id === id) ?? null
+}
+
+/** Every published run with end_date >= `date` (ISO), ordered by start_date. */
+export async function getPerformancesEndingFrom(date: string): Promise<PerformanceWithCompany[]> {
+  return loadPerformances({}, { endFrom: date })
+}
+
+function narrowStatic(query: PerformanceQuery, narrow?: Narrow): PerformanceWithCompany[] {
+  const rows = staticGetPerformances(query)
+  if (!narrow) return rows
+  return rows.filter(
+    (p) => (narrow.id == null || p.id === narrow.id) && (narrow.endFrom == null || p.end_date >= narrow.endFrom)
+  )
+}
+
+async function loadPerformances(query: PerformanceQuery, narrow?: Narrow): Promise<PerformanceWithCompany[]> {
   const client = activeClient()
-  if (!client) return staticGetPerformances(query)
+  if (!client) return narrowStatic(query, narrow)
 
   try {
-    return await queryPerformances(client, query, nightsEmbed)
+    return await queryPerformances(client, query, nightsEmbed, narrow)
   } catch (err) {
     // Migration 010 not applied yet: retry once without nights, and stop asking.
     if (nightsEmbed && isNightsSchemaError(err)) {
       nightsEmbed = false
       try {
-        return await queryPerformances(client, query, false)
+        return await queryPerformances(client, query, false, narrow)
       } catch {
         /* fall through to the static floor */
       }
     }
     markUnreachable()
-    return staticGetPerformances(query)
+    return narrowStatic(query, narrow)
   }
 }
 
@@ -232,7 +268,8 @@ function errorText(err: unknown): string {
 async function queryPerformances(
   client: NonNullable<ReturnType<typeof activeClient>>,
   query: PerformanceQuery,
-  withNights: boolean
+  withNights: boolean,
+  narrow?: Narrow
 ): Promise<PerformanceWithCompany[]> {
   // Embed the related company so we can both filter by country and return
   // the joined company object. `!inner` keeps it an inner join. Published
@@ -255,6 +292,8 @@ async function queryPerformances(
   // Overlap: run.end_date >= start AND run.start_date <= end
   if (query.start_date) builder = builder.gte('end_date', query.start_date)
   if (query.end_date) builder = builder.lte('start_date', query.end_date)
+  if (narrow?.id != null) builder = builder.eq('id', narrow.id)
+  if (narrow?.endFrom != null) builder = builder.gte('end_date', narrow.endFrom)
 
   const { data, error } = await withTimeout(
     builder.order('start_date', { ascending: true }),
@@ -262,7 +301,7 @@ async function queryPerformances(
   )
   if (error) throw error
   supabaseReachable = true
-  if (!data) return staticGetPerformances(query)
+  if (!data) return narrowStatic(query, narrow)
 
   // Normalize the embedded company key and shape.
   type Row = Performance & { company: Company | Company[]; nights?: PerformanceNight[] | null }
