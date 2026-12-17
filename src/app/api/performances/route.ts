@@ -18,6 +18,11 @@ import type { PerformanceQuery } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 
+// Same answer for every visitor: no cookie, header or session is read and the
+// data comes from the session-less anon client — so the CDN may keep it.
+// Only successful (200) answers carry it; errors are never cached.
+const PUBLIC_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
+
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be an ISO date YYYY-MM-DD')
@@ -66,7 +71,7 @@ export async function GET(request: Request) {
 
   try {
     const performances = await getPerformances(parsed.data as PerformanceQuery)
-    return NextResponse.json({ performances })
+    return NextResponse.json({ performances }, { headers: { 'cache-control': PUBLIC_CACHE } })
   } catch {
     return NextResponse.json(
       { error: 'Failed to fetch performances' },

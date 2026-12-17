@@ -10,6 +10,11 @@ import { getCompanyBySlug, getPerformances } from '@/lib/data'
 
 export const dynamic = 'force-dynamic'
 
+// Same answer for every visitor: no cookie, header or session is read and the
+// data comes from the session-less anon client — so the CDN may keep it.
+// Only successful (200) answers carry it; errors are never cached.
+const PUBLIC_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
+
 const SlugSchema = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug must be kebab-case')
@@ -30,7 +35,7 @@ export async function GET(
     }
 
     const performances = await getPerformances({ company_slug: company.slug })
-    return NextResponse.json({ company, performances })
+    return NextResponse.json({ company, performances }, { headers: { 'cache-control': PUBLIC_CACHE } })
   } catch {
     return NextResponse.json(
       { error: 'Failed to fetch company' },
