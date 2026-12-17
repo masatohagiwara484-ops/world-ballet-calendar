@@ -16,6 +16,12 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // posture — auth is simply unavailable rather than crashing every request.
   if (!isSupabaseConfigured()) return response
 
+  // An anonymous visitor (no Supabase auth cookie — supabase-js names them
+  // `sb-<project>-auth-token`, plus `.0`/`.1` chunks and `-code-verifier`)
+  // has no session to refresh: getUser() would find nothing, call nothing and
+  // write no cookie. Skip building the client — the same response, less CPU.
+  if (!request.cookies.getAll().some((c) => /^sb-.+-auth-token/.test(c.name))) return response
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL as string,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,

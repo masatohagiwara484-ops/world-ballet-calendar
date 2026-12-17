@@ -10,6 +10,11 @@ import { getCompanies } from '@/lib/data'
 
 export const dynamic = 'force-dynamic'
 
+// Same answer for every visitor: no cookie, header or session is read and the
+// data comes from the session-less anon client — so the CDN may keep it.
+// Only successful (200) answers carry it; errors are never cached.
+const PUBLIC_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
+
 const QuerySchema = z.object({
   type: z.enum(['ballet', 'opera', 'both']).optional(),
 })
@@ -31,7 +36,7 @@ export async function GET(request: Request) {
     let companies = await getCompanies()
     const { type } = parsed.data
     if (type) companies = companies.filter((c) => c.type === type)
-    return NextResponse.json({ companies })
+    return NextResponse.json({ companies }, { headers: { 'cache-control': PUBLIC_CACHE } })
   } catch {
     return NextResponse.json(
       { error: 'Failed to fetch companies' },

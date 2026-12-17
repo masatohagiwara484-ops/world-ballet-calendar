@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import { ArrowUpRight, Check } from 'lucide-react'
-import { getPerformances } from '@/lib/data'
+import { getPerformanceById, getPerformancesEndingFrom } from '@/lib/data'
 import { formatDay, formatNight, formatRange } from '@/components/shared/format'
 import { KIND_LABEL, bookingUrl, ticketTarget } from '@/components/shared/design'
 import AddToCalendar from '@/components/shared/AddToCalendar'
@@ -31,15 +31,15 @@ interface Props {
   params: { id: string }
 }
 
-// cache(): generateMetadata and the page share one load per request.
-const load = cache(async (id: string) => {
-  const all = await getPerformances()
-  const p = all.find((x) => x.id === id) ?? null
-  return { p, all }
-})
+// cache(): generateMetadata and the page share one load per request. Only the
+// rows the page shows are read: the run itself, and (for "Other dates" / "In
+// other cities") the runs not yet past their end_date — the same rows the page
+// used to pick out of every run.
+const loadRun = cache((id: string) => getPerformanceById(id))
+const loadUpcoming = cache((today: string) => getPerformancesEndingFrom(today))
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { p } = await load(params.id)
+  const p = await loadRun(params.id)
   if (!p) return {}
   // Metadata resolves before the page streams, so a redirect here is a real
   // HTTP 308 (from the page body it would arrive as a client-side refresh).
@@ -103,13 +103,14 @@ const retiredTarget = cache(async (p: PerformanceWithCompany): Promise<string> =
 })
 
 export default async function PerformancePage({ params }: Props) {
-  const { p, all } = await load(params.id)
+  const p = await loadRun(params.id)
   if (!p) notFound()
   // Ended more than ENDED_RETENTION_DAYS ago: the row stays as the archive,
   // the page hands its visitors (and its links) on to the work.
   if (pageRetired(p, timezoneOf(p.company.city, p.company.country_code))) permanentRedirect(await retiredTarget(p))
 
   const today = todayISO()
+  const upcoming = await loadUpcoming(today)
   // What is actually on: the published nights, or an honest "to be confirmed".
   const tz = timezoneOf(p.company.city, p.company.country_code)
   const nights = nightState(p, tz)
@@ -161,7 +162,7 @@ export default async function PerformancePage({ params }: Props) {
 
   // Same work: other runs here, and other houses staging it.
   const key = workTitleKey(p.title)
-  const ahead = all.filter((x) => x.id !== p.id && x.end_date >= today && workTitleKey(x.title) === key)
+  const ahead = upcoming.filter((x) => x.id !== p.id && x.end_date >= today && workTitleKey(x.title) === key)
   const otherRuns = ahead
     .filter((x) => x.company_slug === p.company_slug)
     .sort((a, b) => a.start_date.localeCompare(b.start_date))
