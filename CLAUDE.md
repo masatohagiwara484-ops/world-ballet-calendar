@@ -212,3 +212,5 @@ pages, APIs or features. 新機能を追加するときも以下を守る。
   when adding sections; don't go back to loading every run.
 - **robots.ts** disallows endpoints no page uses. An API a page fetches must not live under a
   disallowed path (`/api/companies`, `/api/performances`, `/api/suggest`, `/api/search?`, …).
+  `src/hooks/useCompanies.ts` fetches `/api/companies` and `/api/performances` but is unused —
+  if a page starts using it, drop those two lines from robots.ts.

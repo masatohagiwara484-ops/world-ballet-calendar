@@ -23,8 +23,10 @@ export default function robots(): MetadataRoute.Robots {
         '/api/follow', // alert sign-up (POST only)
         '/api/suggest', // JSON, called by no page
         '/api/search?', // JSON, called by no page
-        '/api/companies', // JSON, called by no page (also /api/companies/[slug])
-        '/api/performances', // JSON, called by no page
+        // No page calls these two today: their only caller, src/hooks/useCompanies.ts,
+        // is imported nowhere. If a page starts using those hooks, remove both lines.
+        '/api/companies', // also covers /api/companies/[slug]
+        '/api/performances',
         '/auth/', // magic-link callback: a redirect, nothing to index
       ],
     },
