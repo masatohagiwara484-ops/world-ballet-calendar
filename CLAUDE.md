@@ -188,3 +188,25 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
 - **Client-safe helpers:** client components import city helpers from `src/lib/geo.ts`,
   never `lib/cities.ts` (it pulls in the data layer). Pass slimmed runs to client views.
 - Every partner link: `rel="noopener noreferrer sponsored"` + the disclosure line.
+
+## 9. Server cost (Vercel CPU) / サーバー負荷のルール
+
+The site runs on a metered CPU budget. These keep it low — follow them when adding
+pages, APIs or features. 新機能を追加するときも以下を守る。
+
+- **Middleware** (`middleware.ts`) refreshes the Supabase session on pages only; `/api/*`,
+  OG cards, robots, sitemap and the ICS feed are excluded, and anonymous visitors (no
+  `sb-*-auth-token` cookie) skip it. A new API that needs the signed-in user (e.g. posting to
+  the journal) creates its own client with `src/lib/auth/server.ts` — don't widen the matcher.
+- **Cache headers only on user-independent answers.** `public, s-maxage=…` is on
+  `/api/companies`, `/api/companies/[slug]`, `/api/performances` (200s only). Never copy
+  it onto an endpoint that reads cookies, a session, or returns per-user data — the CDN
+  would serve one visitor's answer to another. ログインユーザー固有のAPIにはキャッシュヘッダーを付けない。
+- **Prefer ISR** (`revalidate = 3600`) for new public pages and OG cards; `force-dynamic` only
+  when the answer truly differs per request.
+- **`/performances/[id]` stays `force-dynamic`:** Next 14.2's ISR cache drops the `Location`
+  of a retired run's 308. Revisit only after a Next upgrade fixes that. It reads just its own
+  run and the runs ahead (`getPerformanceById`, `getPerformancesEndingFrom`) — keep it that way
+  when adding sections; don't go back to loading every run.
+- **robots.ts** disallows endpoints no page uses. An API a page fetches must not live under a
+  disallowed path (`/api/companies`, `/api/performances`, `/api/suggest`, `/api/search?`, …).
