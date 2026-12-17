@@ -194,10 +194,12 @@ discovery/decisions: `docs/features/journal-media-directory-IMPLEMENTATION_NOTES
 The site runs on a metered CPU budget. These keep it low — follow them when adding
 pages, APIs or features. 新機能を追加するときも以下を守る。
 
-- **Middleware** (`middleware.ts`) refreshes the Supabase session on pages only; `/api/*`,
-  OG cards, robots, sitemap and the ICS feed are excluded, and anonymous visitors (no
-  `sb-*-auth-token` cookie) skip it. A new API that needs the signed-in user (e.g. posting to
-  the journal) creates its own client with `src/lib/auth/server.ts` — don't widen the matcher.
+- **Middleware is not active.** The root `middleware.ts` is ignored because the app lives under
+  `src/` (Next 14 only loads `src/middleware.ts`); the browser Supabase client refreshes sessions
+  itself. Don't move it into `src/` casually — it would run on every matched request. If it is ever
+  enabled, its matcher already skips `/api/*`, OG cards, robots, sitemap and the ICS feed, and it
+  skips anonymous visitors. A new API that needs the signed-in user (e.g. posting to the journal)
+  creates its own client with `src/lib/auth/server.ts` (route handlers can write refreshed cookies).
 - **Cache headers only on user-independent answers.** `public, s-maxage=…` is on
   `/api/companies`, `/api/companies/[slug]`, `/api/performances` (200s only). Never copy
   it onto an endpoint that reads cookies, a session, or returns per-user data — the CDN

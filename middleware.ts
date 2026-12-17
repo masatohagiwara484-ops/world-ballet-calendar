@@ -1,4 +1,11 @@
 /**
+ * NOTE (2026-12): this file is NOT active. With the app under src/, Next 14
+ * only loads src/middleware.ts — a root middleware.ts is ignored (the build
+ * lists no "Middleware" and .next/server/middleware-manifest.json is empty).
+ * Sessions work without it: the browser client refreshes its own token.
+ * Moving it to src/ would turn it on for every matched request (metered CPU)
+ * — decide that deliberately, not as a tidy-up.
+ *
  * Refreshes the Supabase auth session cookie on every navigable request.
  * Standard @supabase/ssr pattern — see src/lib/auth/middleware.ts. No route
  * protection here: the only auth-gated page (/my/companies) checks the
