@@ -11,6 +11,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { ExistingRow, IngestPerformance } from './types'
 import type { ResolvedEntities } from './resolver'
 import type { PerformanceNight } from '../../src/lib/types'
+import { stampChecked } from '../../src/lib/checked-stamp'
 import { planNightSync, STORED_NIGHT_COLUMNS, type NightCounts, type StoredNight } from '../../src/lib/night-review'
 
 /** Service-role writer, or null when unconfigured (→ offline dry-run). */
@@ -373,6 +374,16 @@ export async function publishIds(client: SupabaseClient, ids: string[]): Promise
     .update({ review_status: 'published', last_verified: new Date().toISOString() })
     .in('id', ids)
   if (error) throw error
+  await stampChecked(client, ids)
+}
+
+/**
+ * Record that the crawl compared these runs with the official listing and found
+ * them still matching (migration 014). Only already-published rows move; nothing
+ * is published or edited. See src/lib/checked-stamp.ts.
+ */
+export async function markChecked(client: SupabaseClient, ids: string[]): Promise<number> {
+  return stampChecked(client, ids)
 }
 
 /**

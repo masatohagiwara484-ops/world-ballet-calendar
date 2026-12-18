@@ -74,6 +74,14 @@ const TIQETS_PID = env(process.env.NEXT_PUBLIC_TIQETS_PARTNER)
 const TRAINLINE_PID = env(process.env.NEXT_PUBLIC_TRAINLINE_PID)
 const WELCOME_PICKUPS_REF = env(process.env.NEXT_PUBLIC_WELCOME_PICKUPS_REF)
 const AIRALO_REF = env(process.env.NEXT_PUBLIC_AIRALO_REF)
+// A second hotel partner, configured without code: the deep-link TEMPLATE the
+// partner's dashboard gives you, with placeholders {city} {country} {checkin}
+// {checkout} {lat} {lng} {subid} (each URL-encoded when filled), plus its name.
+// e.g. NEXT_PUBLIC_HOTELS_ALT_URL="https://partner.example/search?aid=123&q={city}&in={checkin}&out={checkout}"
+// The template MUST carry your affiliate id (it is treated as commission-bearing
+// and lists before an unpaid Booking link). Empty = not offered.
+const HOTELS_ALT_URL = env(process.env.NEXT_PUBLIC_HOTELS_ALT_URL)
+const HOTELS_ALT_NAME = env(process.env.NEXT_PUBLIC_HOTELS_ALT_NAME)
 
 // Travelpayouts. Literal process.env reads — Next inlines only these.
 // Like GYG above, the fallbacks are the owner's real production values (they
@@ -176,6 +184,25 @@ export function hotelsUrl(ctx: TripContext): string {
     if (sid) params.set('label', sid)
   }
   return earn('booking', `https://www.booking.com/searchresults.html?${params.toString()}`, Boolean(BOOKING_AID), ctx.placement)
+}
+
+/** The configured second hotel partner (HOTELS_ALT_URL), filled for this stay. */
+export function hotelsAltUrl(ctx: TripContext, template: string | null | undefined = HOTELS_ALT_URL): string {
+  if (!template) return ''
+  const checkin = ctx.startDate ?? ''
+  const checkout = ctx.startDate
+    ? ctx.endDate && ctx.endDate > ctx.startDate ? ctx.endDate : addDaysISO(ctx.startDate, 1)
+    : ''
+  const values: Record<string, string> = {
+    city: ctx.city,
+    country: ctx.country,
+    checkin,
+    checkout,
+    lat: ctx.lat != null ? String(ctx.lat) : '',
+    lng: ctx.lng != null ? String(ctx.lng) : '',
+    subid: subId(ctx.placement) ?? '',
+  }
+  return template.replace(/\{(city|country|checkin|checkout|lat|lng|subid)\}/g, (_, k: string) => encodeURIComponent(values[k]))
 }
 
 /** Tours & experiences in the city (GetYourGuide). */
@@ -380,6 +407,8 @@ interface Provider {
   /** Our own words; may depend on what the link actually carries. */
   note: string | ((ctx: TripContext) => string)
   live: () => boolean
+  /** Offered at all? Default yes; a partner configured only by env says no until it is. */
+  enabled?: () => boolean
   precision: (ctx: TripContext) => LinkPrecision
   build: (ctx: TripContext) => string
   /** Sort key within its category — lower first. May depend on the place. */
@@ -399,6 +428,17 @@ const PROVIDERS: Provider[] = [
     precision: (c) => (c.startDate ? 'dated' : 'place'),
     build: hotelsUrl,
     rank: () => 1,
+  },
+  {
+    id: 'hotels-alt',
+    name: HOTELS_ALT_NAME ?? 'Hotels',
+    category: 'hotels',
+    note: (c) => (c.startDate && HOTELS_ALT_URL?.includes('{checkin}') ? 'Hotels on your dates' : 'Hotels in the city'),
+    live: () => true,
+    enabled: () => Boolean(HOTELS_ALT_URL),
+    precision: (c) => (c.startDate && HOTELS_ALT_URL?.includes('{checkin}') ? 'dated' : 'place'),
+    build: (c) => hotelsAltUrl(c),
+    rank: () => 2,
   },
   // Flights — Google Flights is a stand-in until a dated flights partner arrives.
   {
@@ -521,11 +561,15 @@ function withSite(ctx: TripContext, id: string): TripContext {
  */
 export function partnerOptions(category: PartnerCategory, ctx: TripContext, lead?: string): PartnerOption[] {
   const weight: Record<LinkPrecision, number> = { dated: 0, place: 0, start: 100 }
-  return PROVIDERS.filter((p) => p.category === category)
+  // A commission-bearing site lists before an unpaid one (Kiwi before Google
+  // Flights; a paid hotel partner before an untracked Booking link); within
+  // each, a link set to the traveller's dates before a bare start page.
+  const UNPAID = 200
+  return PROVIDERS.filter((p) => p.category === category && (p.enabled?.() ?? true))
     .map((p) => {
       const precision = p.precision(ctx)
       return {
-        order: (p.id === lead ? -1000 : 0) + weight[precision] + p.rank(ctx),
+        order: (p.id === lead ? -1000 : 0) + (p.live() ? 0 : UNPAID) + weight[precision] + p.rank(ctx),
         option: {
           id: p.id,
           name: p.name,

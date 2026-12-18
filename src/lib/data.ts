@@ -29,6 +29,7 @@ import { performances as staticPerformances } from '@/data/performances'
 import { performanceNights as staticNights } from '@/data/performance-nights'
 import { getSupabaseClient } from './supabase'
 import { playsIn } from './nights'
+import { isWithheld } from './freshness'
 
 const QUERY_TIMEOUT_MS = 3000
 
@@ -313,6 +314,18 @@ async function queryPerformances(
   })
     .filter((p) => p.company)
     .filter((p) => inWindow(p, query))
+    // Freshness (owner's rule, src/lib/freshness.ts): a live run we have not
+    // checked against the house for 90 days is withheld from every list — an
+    // empty slot is better than a date that may have moved. Its own page stays
+    // reachable by id (with the warning), and ended runs are the record.
+    // Only once migration 014 is live (the row carries the column, even null):
+    // before it, `last_verified` alone would read most live runs as stale.
+    .filter((p) => narrow?.id != null || p.end_date < today() || !isWithheld(p))
+}
+
+/** Today's ISO date (UTC) — enough for "has this run ended?". */
+function today(): string {
+  return new Date().toISOString().slice(0, 10)
 }
 
 /**

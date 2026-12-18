@@ -14,6 +14,7 @@ import { ArrowUpRight } from 'lucide-react'
 import { addDaysISO } from '@/lib/dates'
 import { partnerOptions, type PartnerOption, type TripContext } from '@/lib/affiliate'
 import PartnerChoice from '@/components/shared/PartnerChoice'
+import TrackEvent from '@/components/analytics/TrackEvent'
 import { KIND_LABEL } from '@/components/shared/design'
 import { formatRange } from '@/components/shared/format'
 import { citySlug, regionOf, timezoneOf } from '@/lib/geo'
@@ -171,6 +172,8 @@ export function TripsView({ runs, today, params, more }: { runs: Run[]; today: s
 
   return (
     <section aria-label="Trips for your dates" className="mt-8">
+      {/* A completed plan — the planner's success measure (Vercel Analytics). */}
+      <TrackEvent name="Trip planned" props={{ found: plans.length > 0, trips: plans.length, nights, cities: state.n === '3' ? 3 : 2 }} />
       <div className="flex flex-wrap items-baseline justify-between gap-3 pb-3 border-b border-ivory">
         <h2 className="font-serif text-3xl">
           {plans.length === 0 ? 'No trips line up' : `${plans.length}${plans.length >= 30 ? '+' : ''} ${plans.length === 1 ? 'trip' : 'trips'}`} · {formatRange(state.from, addDaysISO(state.to, -1))}

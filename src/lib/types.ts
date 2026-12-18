@@ -74,6 +74,12 @@ export interface Performance {
    * into a visible brand signal.
    */
   last_verified?: string
+  /**
+   * When we last compared this run with the house's official listing and found
+   * it still matching (migration 014) — moves on every crawl confirmation and
+   * every approval, unlike `last_verified`. Read through src/lib/freshness.ts.
+   */
+  last_checked?: string | null
   source_url?: string
   /**
    * The individual performances inside the run, when the house has published

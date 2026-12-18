@@ -45,3 +45,17 @@ export function formatNight(iso: string): string {
   const d = safeParse(iso)
   return d ? format(d, 'EEE d MMM') : iso
 }
+
+/**
+ * A hotel stay as the hotel link books it: "Check in 17 Dec · out 19 Dec 2026 ·
+ * 2 nights". Check-out is the morning you leave, so it is never mistaken for
+ * the last night (the link and the label must read the same dates).
+ */
+export function formatStay(checkInIso: string, checkOutIso: string): string {
+  const a = safeParse(checkInIso)
+  const b = safeParse(checkOutIso)
+  if (!a || !b) return `Check in ${checkInIso} · out ${checkOutIso}`
+  const nights = Math.max(1, Math.round((b.getTime() - a.getTime()) / 86_400_000))
+  const inFmt = a.getFullYear() === b.getFullYear() ? 'd MMM' : 'd MMM yyyy'
+  return `Check in ${format(a, inFmt)} · out ${format(b, 'd MMM yyyy')} · ${nights} ${nights === 1 ? 'night' : 'nights'}`
+}

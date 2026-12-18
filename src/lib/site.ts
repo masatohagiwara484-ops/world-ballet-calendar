@@ -30,3 +30,15 @@ export const CONTACT_EMAIL = 'masatohagiwara484@gmail.com'
 /** Shown wherever the site must say who publishes it (contact, legal pages). */
 export const OPERATOR_NAME = 'première (Masato Hagiwara)'
 export const OPERATOR_LOCATION = 'Japan'
+
+/**
+ * The editor — the person behind the curation, shown on /about and as the
+ * Journal byline. The owner's own words go in `line` (DRAFT 2026-12-18 from the
+ * owner's product review: "run by a working ballet dancer" — owner to confirm
+ * and expand on /about, src/app/about/page.tsx).
+ */
+export const EDITOR = {
+  name: 'Masato Hagiwara',
+  role: 'Founder & editor',
+  line: 'A professional ballet dancer who chooses the houses and checks the seasons.',
+}

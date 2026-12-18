@@ -16,7 +16,10 @@ export const metadata: Metadata = {
  *   • maps          → Google Maps when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is set,
  *                     otherwise Leaflet/CARTO tiles
  *   • unsubscribe   → /unsubscribe with a per-subscriber token
- *   • affiliate     → Travelpayouts site script (TP_DRIVE_SRC in src/lib/affiliate.ts)
+ *   • affiliate     → Travelpayouts site script (TP_DRIVE_SRC in src/lib/affiliate.ts),
+ *                     loaded only after consent (src/components/consent)
+ *   • analytics     → Vercel Web Analytics (cookieless) + custom click events
+ *   • consent       → src/lib/consent.ts (localStorage, this browser only)
  * Anything not in that list is deliberately NOT claimed.
  */
 export default function PrivacyPage() {
@@ -25,7 +28,7 @@ export default function PrivacyPage() {
       eyebrow="Privacy"
       title="What we collect"
       lede="première is a small, independent project. We collect as little as we can, and we would rather tell you plainly than bury it."
-      updated="4 December 2026"
+      updated="18 December 2026"
     >
       <LegalSection title="Who runs this site">
         <p>
@@ -53,6 +56,12 @@ export default function PrivacyPage() {
           not profiling.
         </p>
         <p>
+          <strong>Anonymous visit counts</strong> — Vercel Web Analytics counts
+          page views and a few clicks (a travel link, a ticket link, a finished
+          trip plan) so we can tell what is useful. It uses no cookies and no
+          personal identifiers, and cannot follow you across sites.
+        </p>
+        <p>
           We do not ask for your name, we do not take payments, and we do not
           run advertising trackers.
         </p>
@@ -68,14 +77,20 @@ export default function PrivacyPage() {
           <strong>Maps</strong> on venue pages are served either by Google Maps
           or by open map tiles, depending on configuration. When Google Maps is
           used, your browser contacts Google directly and Google&rsquo;s own
-          privacy terms apply to that request.
+          privacy terms apply to that request. Google Maps loads only if you
+          allow it in the cookie choices; otherwise you see the open map.
         </p>
         <p>
           <strong>Travelpayouts</strong>, the affiliate network behind some of
           our travel links, loads a small script on our pages so that bookings
           made through those links can be attributed to us. When it loads, your
           browser contacts Travelpayouts directly and their privacy terms apply
-          to that request.
+          to that request. It loads only if you allow it in the cookie choices.
+        </p>
+        <p>
+          <strong>Your cookie choice</strong> is kept in your own browser, not
+          sent to us. You can change it any time with &ldquo;Cookie
+          settings&rdquo; at the foot of every page.
         </p>
         <p>
           <strong>Links out.</strong> Booking links take you to the theatre or

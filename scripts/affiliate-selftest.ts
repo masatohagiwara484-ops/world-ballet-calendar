@@ -162,7 +162,16 @@ async function main() {
     const ids = (c: (typeof cats)[number], ctx: import('../src/lib/affiliate').TripContext = vienna, lead?: string) => a.partnerOptions(c, ctx, lead).map((o) => o.id)
     assert.deepEqual(ids('esim'), ['airalo', 'yesim'])
     assert.deepEqual(ids('transfers'), ['welcomepickups', 'gettransfer'])
-    assert.deepEqual(ids('flights'), ['google-flights', 'kiwi'], 'the dated link leads; undated Kiwi second')
+    assert.deepEqual(ids('flights'), ['kiwi', 'google-flights'], 'the commission-bearing link leads; unpaid Google Flights second')
+    // The second hotel partner: filled from its template, every value encoded.
+    const alt = a.hotelsAltUrl(
+      { ...vienna, startDate: '2027-01-10', endDate: '2027-01-12', placement: 'row-stay' },
+      'https://partner.example/s?aid=1&q={city}&c={country}&in={checkin}&out={checkout}&sub={subid}'
+    )
+    assert.equal(url(alt).searchParams.get('q'), vienna.city)
+    assert.equal(url(alt).searchParams.get('in'), '2027-01-10')
+    assert.equal(url(alt).searchParams.get('out'), '2027-01-12')
+    assert.equal(a.hotelsAltUrl(vienna, null), '', 'no template, no link')
     assert.deepEqual(ids('hotels'), ['booking'])
     // Klook: first in Asia, last elsewhere; the attractions step leads with Tiqets.
     assert.deepEqual(ids('experiences'), ['getyourguide', 'tiqets', 'klook'])

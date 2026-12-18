@@ -194,6 +194,9 @@ export default function PartnerChoice({ options, need, title, className, style, 
         className={className}
         style={style}
         aria-label={rest['aria-label']}
+        data-need={need}
+        data-partner={only.id}
+        data-live={only.live ? '1' : '0'}
         onClick={() => remember(need, only.id)}
       >
         {children}
@@ -245,6 +248,9 @@ export default function PartnerChoice({ options, need, title, className, style, 
                 href={o.href}
                 target="_blank"
                 rel={SPONSORED}
+                data-need={need}
+                data-partner={o.id}
+                data-live={o.live ? '1' : '0'}
                 onClick={() => {
                   remember(need, o.id)
                   close(false)

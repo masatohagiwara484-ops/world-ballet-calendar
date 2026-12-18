@@ -93,7 +93,7 @@ export default async function TripPlannerPage({ searchParams }: { searchParams: 
             <div className="mt-6 border border-[rgba(25,23,20,0.16)] rounded-[6px] p-6 bg-stage-elevated">
               <p className="font-serif text-2xl">Nothing verified for this selection yet.</p>
               <p className="mt-2 text-ivory/75">
-                We only list dates confirmed with the house.{' '}
+                We only list runs checked against the house’s own listing in the last 90 days.{' '}
                 <Link href="/trip-planner" className="text-gold underline">
                   Show everything
                 </Link>

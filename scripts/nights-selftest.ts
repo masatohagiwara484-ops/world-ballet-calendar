@@ -10,6 +10,8 @@ import { icsFeed, zonedUtcStamp } from '../src/lib/calendar'
 import { guardNight, planNightSync, nightHash, removedMarker, toFields, type StoredNight } from '../src/lib/night-review'
 import { toCast, toNightStatus, toTime } from './scrapers/normalize'
 import type { PerformanceNight } from '../src/lib/types'
+import { checkedAt, freshnessLine, freshnessOf, isListable, isWithheld, latestCheck, oldestCheck } from '../src/lib/freshness'
+import { formatStay } from '../src/components/shared/format'
 
 const night = (date: string, start_time: string | null, status: PerformanceNight['status'] = 'scheduled'): PerformanceNight => ({
   performance_id: 'rb-nutcracker',
@@ -351,6 +353,26 @@ t('Phase 4: an ended page stays the record for 60 days, then retires', () => {
   // Every night cancelled: retires 60 days after the stored end.
   const off = { start_date: '2026-12-01', end_date: '2026-12-20', nights: [night('2026-12-05', '19:30', 'cancelled')] }
   assert.ok(!pageRetired(off, LONDON, at('2027-02-18')) && pageRetired(off, LONDON, at('2027-02-19')), 'cancelled run retires from its end')
+})
+
+t('Freshness: every check moves the date; 90 days unchecked withholds the run', () => {
+  const now = new Date('2026-12-18T12:00:00Z')
+  assert.equal(checkedAt({ last_checked: '2026-12-08T00:00:00Z', last_verified: '2026-07-30T00:00:00Z' }), '2026-12-08T00:00:00Z', 'a later check beats an old approval')
+  assert.equal(checkedAt({ last_checked: null, last_verified: '2026-12-04T00:00:00Z' }), '2026-12-04T00:00:00Z', 'pre-014 rows fall back to the approval')
+  assert.equal(freshnessOf({ last_checked: '2026-12-01T00:00:00Z' }, now), 'fresh')
+  assert.equal(freshnessOf({ last_checked: '2026-10-01T00:00:00Z' }, now), 'aging')
+  assert.equal(freshnessOf({ last_checked: '2026-08-04T00:00:00Z' }, now), 'stale')
+  assert.equal(freshnessOf({}, now), 'unchecked')
+  assert.ok(isListable({ last_checked: '2026-10-01T00:00:00Z' }, now) && !isListable({ last_checked: '2026-08-04T00:00:00Z' }, now) && !isListable({}, now))
+  assert.match(freshnessLine({ last_checked: '2026-12-08T09:00:00Z' }, now)!, /^Checked against the official site · 8 Dec 2026$/)
+  assert.match(freshnessLine({ last_checked: '2026-10-01T09:00:00Z' }, now)!, /reconfirm with the house$/)
+  assert.ok(!isWithheld({ last_verified: '2026-06-01T00:00:00Z' }, now), 'before migration 014 nothing is withheld')
+  assert.ok(isWithheld({ last_checked: null, last_verified: '2026-06-01T00:00:00Z' }, now), 'after 014, 90 days unchecked is withheld')
+  assert.equal(oldestCheck([{ last_checked: '2026-12-01T00:00:00Z' }, { last_verified: '2026-11-05T00:00:00Z' }]), '2026-11-05T00:00:00Z')
+  assert.equal(oldestCheck([{ last_checked: '2026-12-01T00:00:00Z' }, {}]), null, 'one unchecked run: no claim')
+  assert.equal(latestCheck([{ last_checked: '2026-12-01T00:00:00Z' }, { last_verified: '2026-12-05T00:00:00Z' }, {}]), '2026-12-05T00:00:00Z')
+  // The stay label reads the same dates as the hotel link (check-out = the morning you leave).
+  assert.equal(formatStay('2026-12-17', '2026-12-19'), 'Check in 17 Dec · out 19 Dec 2026 · 2 nights')
 })
 
 console.log(`\n✓ nights self-test passed (${passed} checks)`)

@@ -1,100 +1,68 @@
 /**
- * VerifiedDates — the visible trust signal.
+ * VerifiedDates — the visible trust signal: when we last checked a run against
+ * the house's official listing, and a link to that listing.
  *
- * Operabase shows dates with no provenance. We confirm published runs against
- * the company's official source and store `last_verified` + `source_url` (see the
- * trust policy in src/data/performances.ts). This badge surfaces that discipline
- * so it reads as a brand advantage rather than a hidden database field.
+ * Every confirmation moves the date (crawl match, cache hit, owner approval —
+ * `last_checked`, migration 014), so it reads as the honest age of the data.
+ * Words and thresholds come from src/lib/freshness.ts, never written here:
+ *   fresh  → "Checked against the official site · 8 Dec 2026"
+ *   aging  → "Last checked … · 3 Oct 2026 — please reconfirm with the house"
+ *   none   → the source link alone, with no check claimed; nothing without one.
  *
- * Honest by construction — it shows the strongest claim the data supports:
- *   - `last_verified` present → "Dates confirmed with the company · <date>"
- *     (the full trust claim; links to the source when we have one).
- *   - only `source_url` present → "Official source" link, with NO confirmation
- *     claim (we have provenance but no verification timestamp).
- *   - neither → renders nothing.
- *
- * Two sizes: `full` (a panel line on the performance page) and `compact`
- * (an inline pill for dense list rows).
+ * Two sizes: `full` (a line on the performance page) and `compact` (one quiet
+ * line under a list row).
  */
-import { BadgeCheck, Link2 } from 'lucide-react'
-import { formatDay } from './format'
+import { Check, Link2 } from 'lucide-react'
+import { checkedAt, formatCheckDate, freshnessLine, freshnessOf } from '@/lib/freshness'
 
 interface Props {
-  lastVerified?: string
-  sourceUrl?: string
+  run: { last_checked?: string | null; last_verified?: string | null; source_url?: string | null }
   variant?: 'full' | 'compact'
   className?: string
 }
 
-export default function VerifiedDates({
-  lastVerified,
-  sourceUrl,
-  variant = 'full',
-  className = '',
-}: Props) {
-  if (!lastVerified && !sourceUrl) return null
-  const when = lastVerified ? formatDay(lastVerified) : null
+export default function VerifiedDates({ run, variant = 'full', className = '' }: Props) {
+  const at = checkedAt(run)
+  const aging = freshnessOf(run) === 'aging'
+  const source = run.source_url ?? null
 
   if (variant === 'compact') {
-    // Dense rows: only the strong "Verified" claim earns a pill; a bare source
-    // link would be noise here.
-    if (!lastVerified) return null
+    if (!at) return null
     return (
-      <span
-        className={`inline-flex items-center gap-1 text-gold/85 text-[10px] tracking-[0.16em] uppercase ${className}`}
-        title={`Dates confirmed with the company${when ? ` · ${when}` : ''}`}
-      >
-        <BadgeCheck size={12} className="shrink-0" />
-        Verified
-      </span>
+      <p className={`inline-flex items-center gap-1 text-xs ${aging ? 'text-gold' : 'text-ivory/60'} ${className}`}>
+        <Check size={12} aria-hidden className="shrink-0" />
+        {aging ? `Last checked ${formatCheckDate(at)} · reconfirm with the house` : `Checked ${formatCheckDate(at)}`}
+      </p>
     )
   }
 
-  // Provenance-only: we have a source but no verification date. Be precise.
-  if (!lastVerified && sourceUrl) {
+  if (!at) {
+    if (!source) return null
     return (
       <a
-        href={sourceUrl}
+        href={source}
         target="_blank"
         rel="noopener noreferrer nofollow"
-        className={`inline-flex items-center gap-2 text-xs text-ivory/55 hover:text-gold transition-colors ${className}`}
+        className={`inline-flex items-center gap-1.5 underline-offset-4 hover:underline ${className}`}
       >
-        <Link2 size={15} className="shrink-0 text-gold/80" />
-        <span>
-          Listing from the{' '}
-          <span className="text-gold/80 underline underline-offset-2">official source</span>
-        </span>
-      </a>
-    )
-  }
-
-  const inner = (
-    <>
-      <BadgeCheck size={16} className="shrink-0 text-gold" />
-      <span className="text-ivory/70">
-        Dates confirmed with the company
-        <span className="text-ivory/45"> · {when}</span>
-      </span>
-    </>
-  )
-
-  // When we know the source, the badge doubles as a citation link — the proof
-  // is one tap away, which is the whole point of the trust claim.
-  if (sourceUrl) {
-    return (
-      <a
-        href={sourceUrl}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        className={`inline-flex items-center gap-2 text-xs hover:text-gold transition-colors ${className}`}
-      >
-        {inner}
-        <span className="text-gold/70 underline underline-offset-2">official source</span>
+        <Link2 size={14} aria-hidden className="shrink-0 text-gold" />
+        Listing from the official source
       </a>
     )
   }
 
   return (
-    <span className={`inline-flex items-center gap-2 text-xs ${className}`}>{inner}</span>
+    <span className={`inline-flex flex-wrap items-center gap-x-1.5 ${aging ? 'text-gold' : ''} ${className}`}>
+      <Check size={14} aria-hidden className="shrink-0 text-gold" />
+      {freshnessLine(run)}
+      {source && (
+        <>
+          {' · '}
+          <a href={source} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-4">
+            official source
+          </a>
+        </>
+      )}
+    </span>
   )
 }

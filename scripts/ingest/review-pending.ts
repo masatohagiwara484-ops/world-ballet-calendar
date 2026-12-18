@@ -39,6 +39,7 @@
  */
 import { config } from 'dotenv'
 import { getWriter } from './state'
+import { stampCheckedAtCrawl } from '../../src/lib/checked-stamp'
 import { partitionForPublish, describeHidden } from '../../src/lib/review-guard'
 import { findDuplicates, isAwayVenue, isExcludedForCompany } from '../../src/lib/ingest-filters'
 import { describeNightPublish, publishNightsFor, rejectNightsFor } from '../../src/lib/night-review'
@@ -237,15 +238,19 @@ async function main(): Promise<void> {
     }
   }
 
-  const { error: e2 } = await client
+  const { data: moved, error: e2 } = await client
     .from('performances')
     .update({ review_status: 'published', last_verified: new Date().toISOString() })
     .in('id', publishIds)
     .eq('review_status', 'pending')
+    .select('id')
   if (e2) {
     console.error('✗ publish failed:', e2.message)
     process.exit(1)
   }
+  // Approval is a check too: stamp "checked against the official site" at the
+  // time the crawl read the page — only on the rows this approval moved.
+  await stampCheckedAtCrawl(client, ((moved ?? []) as { id: string }[]).map((r) => r.id), listedAt)
   const withheld = describeHidden(hidden)
   console.log(`✅ Published ${publishIds.length} row(s)${withheld ? `, withheld ${withheld}` : ''}.`)
   // Nights of every run that is live now, through the shared night guard.
@@ -285,15 +290,17 @@ async function restorePriceOnly(
     console.log('Nothing to restore.')
     return
   }
-  const { error: e } = await client
+  const { data: restored, error: e } = await client
     .from('performances')
     .update({ review_status: 'published', change_kind: null })
     .in('id', publishIds)
     .eq('review_status', 'pending')
+    .select('id')
   if (e) {
     console.error('✗ restore failed:', e.message)
     process.exit(1)
   }
+  await stampCheckedAtCrawl(client, ((restored ?? []) as { id: string }[]).map((r) => r.id), new Date().toISOString())
   console.log(`♻️  Restored ${publishIds.length} previously-live row(s) whose only change was the price.`)
 }
 
