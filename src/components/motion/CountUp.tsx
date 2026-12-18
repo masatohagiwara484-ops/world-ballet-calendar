@@ -24,9 +24,14 @@ export default function CountUp({ value }: { value: number }) {
         io.disconnect()
         tween = gsap.to(obj, {
           n: value,
-          duration: 1.6,
+          duration: 1.2,
           ease: 'power2.out',
-          onUpdate: () => setShown(Math.round(obj.n)),
+          // Floor while counting (never shows a figure above the real one),
+          // and always land exactly on it — a read taken late in the ease, or
+          // a tween cut short, must not leave 266 beside a heading of 269.
+          onUpdate: () => setShown(Math.min(value, Math.floor(obj.n))),
+          onComplete: () => setShown(value),
+          onInterrupt: () => setShown(value),
         })
       },
       { rootMargin: '0px 0px -10% 0px' }

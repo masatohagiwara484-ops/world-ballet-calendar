@@ -16,6 +16,7 @@ import { creditLine, KIND_LABEL, ticketTarget } from './design'
 import { partnerOptions, performanceStay } from '@/lib/affiliate'
 import PartnerChoice from './PartnerChoice'
 import PartnerNote from './PartnerNote'
+import VerifiedDates from './VerifiedDates'
 import { timezoneOf } from '@/lib/geo'
 import { hasConfirmedNights, nightsLabel } from '@/lib/nights'
 import type { PerformanceWithCompany } from '@/lib/types'
@@ -75,6 +76,7 @@ export default function PerformanceRow({ performance: p, hideCompany, showCredit
         </Link>
         {who && <p className="text-sm text-ivory/75 mt-0.5">{who}</p>}
         {credit && <p className="text-xs text-ivory/65 mt-1">{credit}</p>}
+        <VerifiedDates run={p} variant="compact" className="mt-1" />
       </div>
       <div className="flex flex-col md:flex-row items-end md:items-center gap-1 md:gap-3">
         {tt && (

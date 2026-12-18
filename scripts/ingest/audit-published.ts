@@ -36,6 +36,8 @@ interface PublishedRow {
   venue: string | null
   source_url: string | null
   last_verified: string | null
+  /** Migration 014 — absent before it is applied. */
+  last_checked?: string | null
   confidence: number | null
 }
 
@@ -45,6 +47,8 @@ function parseArgs(argv: string[]) {
     suspiciousOnly: argv.includes('--suspicious'),
   }
 }
+
+import { daysSinceCheck, STALE_DAYS } from '../../src/lib/freshness'
 
 const MAX_SANE_SPAN_DAYS = 200
 const today = new Date().toISOString().slice(0, 10)
@@ -62,6 +66,13 @@ function flagsFor(r: PublishedRow): string[] {
   if (end && end < today) f.push('⏳ past')
   if (!r.source_url) f.push('🕳 no-source')
   if (!r.last_verified) f.push('❓ unverified')
+  // Freshness (src/lib/freshness.ts): a live run unchecked for 90 days leaves
+  // the site. Warn two weeks ahead so a lapsed refresh never empties it quietly.
+  if ('last_checked' in r && end && end >= today) {
+    const d = daysSinceCheck(r)
+    if (d == null || d > STALE_DAYS) f.push('🚫 withheld (unchecked 90d+)')
+    else if (d > STALE_DAYS - 14) f.push(`⌛ withheld in ${STALE_DAYS - d}d — re-crawl`)
+  }
   if (!saneYear(r.start_date) || (r.end_date != null && !saneYear(r.end_date))) f.push('📆 bad-year')
   else if (r.end_date != null) {
     const span = (Date.parse(r.end_date) - Date.parse(r.start_date)) / 86_400_000
@@ -92,9 +103,12 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
+  // last_checked exists only after migration 014: probe once, fall back without it.
+  const probe = await client.from('performances').select('last_checked').limit(1)
+  const checkedCol = probe.error ? '' : ', last_checked'
   let query = client
     .from('performances')
-    .select('id, company_slug, title, kind, start_date, end_date, venue, source_url, last_verified, confidence')
+    .select(`id, company_slug, title, kind, start_date, end_date, venue, source_url, last_verified, confidence${checkedCol}`)
     .eq('review_status', 'published')
     .order('company_slug')
     .order('start_date')
@@ -105,7 +119,7 @@ async function main(): Promise<void> {
     console.error('✗ query failed:', error.message)
     process.exit(1)
   }
-  let rows = (data ?? []) as PublishedRow[]
+  let rows = (data ?? []) as unknown as PublishedRow[]
 
   if (rows.length === 0) {
     console.log(`No published rows${slug ? ` for ${slug}` : ''}.`)

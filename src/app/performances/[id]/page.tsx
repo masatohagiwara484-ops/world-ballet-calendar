@@ -1,17 +1,20 @@
+import VerifiedDates from '@/components/shared/VerifiedDates'
+import NewsletterCapture from '@/components/audience/NewsletterCapture'
+import { checkedAt, formatCheckDate, isWithheld } from '@/lib/freshness'
 import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
 import { cache } from 'react'
 import type { Metadata } from 'next'
-import { ArrowUpRight, Check } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { getPerformanceById, getPerformancesEndingFrom } from '@/lib/data'
-import { formatDay, formatNight, formatRange } from '@/components/shared/format'
+import { formatDay, formatNight, formatRange, formatStay } from '@/components/shared/format'
 import { KIND_LABEL, bookingUrl, ticketTarget } from '@/components/shared/design'
 import AddToCalendar from '@/components/shared/AddToCalendar'
 import PerformanceTile from '@/components/shared/PerformanceTile'
 import VenueMapLoader from '@/components/map/VenueMapLoader'
 import { tripBundle, partnerOptions, performanceStay } from '@/lib/affiliate'
 import PartnerChoice from '@/components/shared/PartnerChoice'
-import { addDaysISO, todayISO } from '@/lib/dates'
+import { todayISO } from '@/lib/dates'
 import { citySlug } from '@/lib/cities'
 import { timezoneOf } from '@/lib/geo'
 import { nightRows, nightState, nightTime, pageRetired, NIGHTS_TBC, NIGHTS_TBC_LONG } from '@/lib/nights'
@@ -46,7 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (pageRetired(p, timezoneOf(p.company.city, p.company.country_code))) permanentRedirect(await retiredTarget(p))
   const desc =
     p.description ??
-    `${p.title} by ${p.company.name}, ${formatRange(p.start_date, p.end_date)}${p.venue ? ` at ${p.venue}` : ''}, ${p.company.city}. Dates confirmed with the company; tickets and the trip around it.`
+    `${p.title} by ${p.company.name}, ${formatRange(p.start_date, p.end_date)}${p.venue ? ` at ${p.venue}` : ''}, ${p.company.city}. Checked against the house's official listing; tickets and the trip around it.`
   // An ended (or wholly cancelled) production stays readable for the record,
   // but is not something to send a searcher to.
   const s = nightState(p, timezoneOf(p.company.city, p.company.country_code))
@@ -54,7 +57,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${p.title} — ${p.company.name}, ${p.company.city}`,
     description: desc,
     openGraph: { title: `${p.title} — ${p.company.name}`, description: desc },
-    ...(s.ended ? { robots: { index: false, follow: true } } : {}),
+    // Ended, or not re-checked for 90 days (withheld from lists): not for search.
+    ...(s.ended || isWithheld(p) ? { robots: { index: false, follow: true } } : {}),
   }
 }
 
@@ -281,6 +285,18 @@ export default async function PerformancePage({ params }: Props) {
           </dl>
         </header>
 
+        {!over && isWithheld(p) && (
+          <section aria-label="Dates not recently checked" className="mb-8 border-y-2 border-gold py-5">
+            <p className="font-serif text-2xl md:text-3xl leading-tight">These dates have not been re-checked recently</p>
+            <p className="mt-1 text-[15px] text-ivory/80">
+              {checkedAt(p)
+                ? `We last checked this run against ${p.company.name}'s official listing on ${formatCheckDate(checkedAt(p)!)}. `
+                : `We have not yet checked this run against ${p.company.name}'s official listing. `}
+              Please confirm the dates with the house before you book; we list it again once it is re-checked.
+            </p>
+          </section>
+        )}
+
         {over && (
           <section
             aria-label="This production is over"
@@ -364,7 +380,7 @@ export default async function PerformancePage({ params }: Props) {
               <div className="p-6 border-t lg:border-t-0 lg:border-l border-ivory">
                 <p className="eyebrow">2 · The stay</p>
                 <p className="mt-2 font-serif text-2xl leading-tight">Hotels near {venue ?? p.company.city}</p>
-                <p className="mt-1 mb-5 text-sm text-ivory/75">{formatRange(checkIn, addDaysISO(checkOut, -1))} · 2 nights</p>
+                <p className="mt-1 mb-5 text-sm text-ivory/75">{formatStay(checkIn, checkOut)}</p>
                 <PartnerChoice
                   options={hotelChoices}
                   need="hotels"
@@ -393,20 +409,7 @@ export default async function PerformancePage({ params }: Props) {
               </div>
             </section>
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory/80">
-              {p.last_verified && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Check size={14} aria-hidden className="text-gold" />
-                  Dates confirmed with the company on {formatDay(p.last_verified.slice(0, 10))}
-                  {p.source_url && (
-                    <>
-                      {' · '}
-                      <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
-                        official source
-                      </a>
-                    </>
-                  )}
-                </span>
-              )}
+              <VerifiedDates run={p} />
               <span>
                 Steps 2–3 are partner links; we may earn a commission, at no cost to you.{' '}
                 <Link href="/disclosure" className="underline underline-offset-4">How we earn</Link>
@@ -607,6 +610,11 @@ export default async function PerformancePage({ params }: Props) {
                 No other house in our catalogue is staging {p.title} this season — this run is the one to travel for.
               </p>
             )}
+          </section>
+
+          {/* The Edit — sign-up where interest is highest (a reader planning a trip). */}
+          <section aria-label="The Première Edit" className="lg:col-span-2">
+            <NewsletterCapture />
           </section>
         </div>
       </div>

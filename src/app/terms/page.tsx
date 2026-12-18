@@ -39,7 +39,7 @@ export default function TermsPage() {
             travel.
           </strong>{' '}
           We take our listings from each house&rsquo;s own published season and
-          show you when we last verified them, but programmes change: casts are
+          show you the day we last checked them against that listing (runs not re-checked for 90 days are withdrawn), but programmes change: casts are
           swapped, runs are extended, performances are cancelled, and a house
           can update its schedule at any time without telling us.
         </p>

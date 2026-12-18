@@ -25,6 +25,19 @@ lives in `docs/ROADMAP.md` (P4 / M6); this file is the how-to.
 サイトが 1 件だけの用途はボタン自体がそのリンク。サイトの追加・削除は
 `src/lib/affiliate.ts` の `PROVIDERS` に 1 行足す／消すだけ。
 
+## 1a. 2026-12-18 の状況と方針変更
+
+- **Booking.com（Travelpayouts経由）**: 審査に「3ヶ月で1,000人以上の訪問」が必要。→ Vercel Web Analytics で訪問者数を記録し、達したら再申請。
+- **CJ（直接）**: 振込先に日本・セルビアがなく申請不可。
+- **つなぎの宿パートナー**: コード変更なしで追加できる枠を用意した。パートナー管理画面の
+  ディープリンクを、プレースホルダ付きのテンプレートとして Vercel に入れる:
+  - `NEXT_PUBLIC_HOTELS_ALT_URL` 例: `https://partner.example/search?aid=123&q={city}&in={checkin}&out={checkout}&sub={subid}`
+    （使えるもの: `{city}` `{country}` `{checkin}` `{checkout}` `{lat}` `{lng}` `{subid}`）
+  - `NEXT_PUBLIC_HOTELS_ALT_NAME` 例: `Agoda`
+  - 設定すると「Stay」の選択肢に出て、手数料が出るので Booking.com より上に並ぶ。
+- **並び順**: どの用途でも、手数料の出るサイトが先頭（Flights は Kiwi.com → Google Flights）。
+- **計測**: Vercel Analytics のカスタムイベント `Partner click`（need / partner / live / page）、`Tickets click`、`Trip planned`。
+
 ## 2. 申請の方針 — Travelpayouts を 1 本目にする
 
 5 社へ個別に申請する代わりに、**Travelpayouts**（旅行特化のアフィリエイト

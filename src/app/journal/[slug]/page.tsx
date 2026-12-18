@@ -1,3 +1,4 @@
+import { EDITOR, SITE_URL } from '@/lib/site'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
@@ -58,7 +59,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
     description: article.seo.description,
     articleSection: article.category,
     keywords: article.seo.keywords.join(', '),
-    author: { '@type': 'Organization', name: 'première' },
+    author: { '@type': 'Person', name: EDITOR.name, jobTitle: EDITOR.role, url: `${SITE_URL}/about` },
     publisher: { '@type': 'Organization', name: 'première' },
   }
 
@@ -87,6 +88,13 @@ export default async function ArticlePage({ params }: { params: { slug: string }
           </h1>
           <p className="mt-6 text-ivory/65 text-lg md:text-xl leading-relaxed font-light">
             {article.dek}
+          </p>
+          <p className="mt-6 text-sm text-ivory/75">
+            By{' '}
+            <Link href="/about" className="font-semibold underline underline-offset-4 hover:text-gold">
+              {EDITOR.name}
+            </Link>{' '}
+            · {EDITOR.role}
           </p>
         </div>
       </section>

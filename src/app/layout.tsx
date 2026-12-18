@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Script from 'next/script'
 import { Inter, Bodoni_Moda } from 'next/font/google'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
@@ -9,6 +8,10 @@ import CalendarDrawer from '@/components/calendar/CalendarDrawer'
 import NewsletterPopup from '@/components/audience/NewsletterPopup'
 import { SITE_URL, SITE_NAME } from '@/lib/site'
 import { TP_DRIVE_SRC } from '@/lib/affiliate'
+import { Analytics } from '@vercel/analytics/react'
+import ClickTracker from '@/components/analytics/ClickTracker'
+import ConsentBanner from '@/components/consent/ConsentBanner'
+import ConsentScripts from '@/components/consent/ConsentScripts'
 import './globals.css'
 
 // Body / UI — Inter
@@ -105,8 +108,13 @@ export default function RootLayout({
         <StageEffects />
         <CalendarDrawer />
         <NewsletterPopup />
-        {/* Travelpayouts Drive — affiliate network site script (see TP_DRIVE_SRC). */}
-        {TP_DRIVE_SRC && <Script src={TP_DRIVE_SRC} strategy="afterInteractive" data-cmp-ab="2" />}
+        {/* Vercel Web Analytics — cookieless visits + the custom events above. */}
+        <Analytics />
+        <ClickTracker />
+        {/* Travelpayouts Drive — affiliate network site script (see TP_DRIVE_SRC),
+            loaded only after the visitor allows it (ConsentBanner). */}
+        <ConsentScripts tpDriveSrc={TP_DRIVE_SRC} />
+        <ConsentBanner />
       </body>
     </html>
   )

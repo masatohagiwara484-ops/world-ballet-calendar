@@ -13,6 +13,7 @@ import PartnerChoice from '@/components/shared/PartnerChoice'
 import PartnerNote from '@/components/shared/PartnerNote'
 import { formatShortDate } from '@/components/shared/format'
 import { journal } from '@/data/journal'
+import { formatCheckDate, oldestCheck } from '@/lib/freshness'
 
 export const revalidate = 3600
 
@@ -55,6 +56,8 @@ export default async function HomePage() {
   }
   curated = curated.slice(0, 8)
 
+  // A claim about every run: the oldest check is the honest lower bound.
+  const allCheckedSince = oldestCheck(upcoming)
   const ahead = Object.values(stats).reduce((n, s) => n + s.upcoming, 0)
   const liveCities = cityRows.filter((r) => r.upcoming > 0)
   const tripCities = liveCities.map((r) => ({
@@ -82,10 +85,16 @@ export default async function HomePage() {
               </span>
             </h1>
             <p className="mt-5 mb-6 text-[17px] leading-relaxed text-ivory/80 max-w-xl">
-              Choose a city and your dates. We show what&rsquo;s on — every date checked with the house — and
+              Choose a city and your dates. We show what&rsquo;s on — each run checked against the house&rsquo;s own listing — and
               the hotels and travel around it.
             </p>
             <TripSearch cities={tripCities} />
+            <p className="mt-4 text-sm text-ivory/75">
+              Chosen by a professional ballet dancer.{' '}
+              <Link href="/about" className="underline underline-offset-4 hover:text-gold">
+                About première
+              </Link>
+            </p>
           </div>
 
           <aside aria-labelledby="this-week" className="lg:border-l lg:border-[rgba(25,23,20,0.25)] lg:pl-10">
@@ -129,7 +138,7 @@ export default async function HomePage() {
             { n: <CountUp value={companies.length} />, l: 'houses, chosen for the journey' },
             { n: <CountUp value={ahead} />, l: 'performances ahead' },
             { n: <CountUp value={liveCities.length} />, l: 'cities with dates ahead' },
-            { n: '✓', l: 'every date checked with the house' },
+            { n: '✓', l: allCheckedSince ? `every run checked against its house since ${formatCheckDate(allCheckedSince)}` : 'each run checked against the house’s own listing' },
           ].map((x, i) => (
             <div
               key={x.l}

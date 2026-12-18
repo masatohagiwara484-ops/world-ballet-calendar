@@ -44,6 +44,7 @@ import {
   toDigestLines,
   type PendingRow,
 } from '@/lib/pending-digest'
+import { stampCheckedAtCrawl } from '@/lib/checked-stamp'
 import { describeAwaiting, describeNightPublish, publishNightsFor, rejectNightsFor, runsWithAwaitingNights } from '@/lib/night-review'
 
 export const dynamic = 'force-dynamic'
@@ -380,11 +381,16 @@ export async function POST(req: NextRequest): Promise<Response> {
         .eq('review_status', 'pending')
     }
     if (publishIds.length) {
-      await client
+      const { data: moved } = await client
         .from('performances')
         .update({ review_status: 'published', last_verified: new Date().toISOString() })
         .in('id', publishIds)
         .eq('review_status', 'pending')
+        .select('id')
+      // Approval is a check too — same stamp as the terminal (checked-stamp.ts):
+      // the crawl's own read time, and only on rows this approval moved (a
+      // re-tapped old digest stamps nothing).
+      await stampCheckedAtCrawl(client, ((moved ?? []) as { id: string }[]).map((r) => r.id), batch.created_at)
     }
     // Nights follow their runs through the shared night guard (night-review.ts):
     // only runs that are live after this approval get their nights published.

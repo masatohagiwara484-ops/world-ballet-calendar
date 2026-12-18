@@ -1,3 +1,5 @@
+import GuideNotes from '@/components/shared/GuideNotes'
+import { cityGuides } from '@/data/guides'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
@@ -158,7 +160,7 @@ export default async function CityPage({ params, searchParams }: Props) {
               <div className="border border-[rgba(25,23,20,0.16)] rounded-[6px] p-6 bg-stage-elevated">
                 <p className="font-serif text-2xl">Nothing verified for these dates.</p>
                 <p className="mt-2 text-ivory/75">
-                  We only list dates confirmed with the house.{' '}
+                  We only list runs checked against the house’s own listing in the last 90 days.{' '}
                   <Link href={`/cities/${city.slug}`} className="text-gold underline">
                     See all dates in {city.name}
                   </Link>
@@ -222,6 +224,8 @@ export default async function CityPage({ params, searchParams }: Props) {
             </p>
           </aside>
         </div>
+
+        <GuideNotes note={cityGuides[city.slug]} className="mt-14" />
       </div>
 
       {/* Phone: the booking action stays in reach */}

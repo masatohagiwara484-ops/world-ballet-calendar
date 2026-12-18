@@ -224,6 +224,10 @@ function toResultItem(p: GraphPerformance): SearchResultItem {
     is_featured: p.is_featured,
     company: p.company,
     nights: p.nights,
+    // Provenance — the freshness line on every row (src/lib/freshness.ts).
+    last_checked: p.last_checked,
+    last_verified: p.last_verified,
+    source_url: p.source_url,
     work_slug: p.work_slug,
     credits: p.credits,
     price: p.price,

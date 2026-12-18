@@ -46,6 +46,7 @@ import {
   writePending,
   markCancelledPending,
   markSeen,
+  markChecked,
   bumpMisses,
   updatePriceInPlace,
   publishIds,
@@ -922,6 +923,13 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
     pageHashValue = pageHash(content)
     if (!args.force && state?.last_hash === pageHashValue && existing.size > 0) {
       console.log(`  · page unchanged since last run, ${existing.size} rows stored — skipping (0 cost)`)
+      // The official page is byte-identical to the last good read, so every live
+      // run from it is confirmed as it stands: record the check (migration 014).
+      // Not rows already missing from the last good read (miss streak > 0): an
+      // identical page means they are still missing, not confirmed.
+      const live = [...existing.values()].filter((r) => r.review_status === 'published' && (r.miss_count ?? 0) === 0).map((r) => r.id)
+      const n = await markChecked(writer, live)
+      if (n) console.log(`  ✓ checked ${n} live run(s) against the official page`)
       noteHealth(src, 'CACHED', `${existing.size} stored rows, page unchanged`)
       return { ok: true, line: `· ${src.companySlug}: unchanged` }
     }
@@ -1085,6 +1093,15 @@ async function runSource(src: SourceConfig, args: Args, runId: string): Promise<
   // missing MISS_THRESHOLD runs in a row — so a single flaky render can't
   // un-publish a real, still-running show.
   await markSeen(writer, rows.map((r) => r.id))
+  // Every live run the crawl just matched with the official listing — unchanged,
+  // or only its price refreshed in place — is checked as of today (014).
+  // Changed rows are not: they wait for the owner, and approval stamps them.
+  const confirmed = rows
+    .filter((r) => r.change_kind === 'unchanged' || priceOnlyIds.has(r.id))
+    .filter((r) => existing.get(r.id)?.review_status === 'published')
+    .map((r) => r.id)
+  const checkedCount = await markChecked(writer, confirmed)
+  if (checkedCount) console.log(`  ✓ checked ${checkedCount} live run(s) against the official page`)
   // A PARTIAL read (refused / failed / cut-off chunk) can't prove a row is gone:
   // skip the miss streak entirely rather than count a blind spot as an absence.
   let cancelIds: string[] = []

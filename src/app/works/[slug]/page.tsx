@@ -1,3 +1,5 @@
+import GuideNotes from '@/components/shared/GuideNotes'
+import { workGuides } from '@/data/guides'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
@@ -161,6 +163,14 @@ export default async function WorkPage({ params }: Props) {
           </div>
         </div>
       </section>
+
+      {workGuides[params.slug] && (
+        <div className="pt-14 md:pt-20 px-6 md:px-10">
+          <div className="max-w-5xl mx-auto">
+            <GuideNotes note={workGuides[params.slug]} />
+          </div>
+        </div>
+      )}
 
       {/* Performance list */}
       <section className="py-20 md:py-28 px-6 md:px-10">

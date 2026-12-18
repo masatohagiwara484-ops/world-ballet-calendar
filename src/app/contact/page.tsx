@@ -25,7 +25,7 @@ const REASONS = [
     eyebrow: 'Corrections',
     headline: 'A date looks wrong',
     body:
-      'Every performance we publish carries the date we verified and a link to its source. If something has changed, or we have it wrong, tell us — we would rather show nothing than mislead a traveller who is booking a journey around a curtain time.',
+      'Every performance we publish carries the date we last checked it against the house’s official listing, and a link to that listing. If something has changed, or we have it wrong, tell us — we would rather show nothing than mislead a traveller who is booking a journey around a curtain time.',
     subject: 'Correction to a listing',
     accent: '#1B2A4A',
   },

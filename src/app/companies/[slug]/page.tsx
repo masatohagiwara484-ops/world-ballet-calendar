@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { getCompanies, getCompanyBySlug, getPerformances } from '@/lib/data'
+import { formatCheckDate, latestCheck, oldestCheck } from '@/lib/freshness'
 import { typeLabel } from '@/components/shared/design'
 import PerformanceRow, { PerformanceList } from '@/components/shared/PerformanceRow'
 import { todayISO } from '@/lib/dates'
@@ -86,6 +87,9 @@ export default async function CompanyPage({ params }: Props) {
   const performances = (await getPerformances({ company_slug: company.slug })).filter(
     (p) => p.end_date >= todayISO()
   )
+  // Every run checked since the oldest check; else only the latest is claimable.
+  const allSince = oldestCheck(performances)
+  const latest = latestCheck(performances)
   const jsonLd = buildJsonLd(company, performances)
   const heritage = company.founded_year ? 2026 - company.founded_year : null
 
@@ -169,6 +173,14 @@ export default async function CompanyPage({ params }: Props) {
               </Link>
             </div>
           </div>
+
+          {(allSince || latest) && (
+            <p className="mb-4 text-sm text-ivory/75">
+              {allSince
+                ? <>Every run checked against {company.name}&rsquo;s official site since {formatCheckDate(allSince)}</>
+                : <>Latest check against {company.name}&rsquo;s official site · {formatCheckDate(latest!)}</>}
+            </p>
+          )}
 
           <div className="mb-6">
             <FollowButton entityType="company" entitySlug={company.slug} entityLabel={company.name} />
